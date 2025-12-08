@@ -31,6 +31,12 @@ services:
       # Database location
       - DB_PATH=/data/scans.db
 
+      # OIDC Configuration (optional)
+      - OIDC_ENABLED=${OIDC_ENABLED:-false}
+      - OIDC_CLIENT_ID=${OIDC_CLIENT_ID:-}
+      - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET:-}
+      - OIDC_DISCOVERY_URL=${OIDC_DISCOVERY_URL:-}
+
     restart: unless-stopped
 
     # Health check to ensure service is running

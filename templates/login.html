@@ -171,9 +171,22 @@
         }
 
         .oidc-button {
+            display: block;
+            width: 100%;
+            padding: 12px 30px;
             background: var(--bg-card-hover);
             color: var(--text-primary);
             border: 1px solid var(--border-color);
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            text-align: center;
+            text-decoration: none;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: 'IBM Plex Mono', monospace;
+            text-transform: uppercase;
+            letter-spacing: 1px;
             margin-bottom: 10px;
         }
 
@@ -221,15 +234,21 @@
                 <button type="submit">Sign In</button>
             </form>
 
-            <!-- Placeholder for OIDC -->
+            <!-- OIDC Authentication -->
+            {% if oidc_enabled %}
             <div class="divider">
                 <span>OR</span>
             </div>
 
-            <button class="oidc-button" disabled>Sign in with OIDC (Coming Soon)</button>
+            <a href="/login/oidc" class="oidc-button">Sign in with OIDC</a>
+            {% endif %}
 
             <div class="footer">
+                {% if oidc_enabled %}
+                Admin credentials or OIDC required
+                {% else %}
                 Requires admin credentials
+                {% endif %}
             </div>
         </div>
     </div>

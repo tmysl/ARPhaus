@@ -3,6 +3,7 @@ import sqlite3
 import json
 import bcrypt
 import os
+import re
 from datetime import datetime
 from typing import List, Dict, Optional
 from contextlib import contextmanager
@@ -50,29 +51,42 @@ def init_database():
             )
         """)
 
+        # Devices table - MAC is the primary key/unique identifier
         conn.execute("""
             CREATE TABLE IF NOT EXISTS devices (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                scan_id INTEGER NOT NULL,
-                ip TEXT NOT NULL,
-                mac TEXT NOT NULL,
-                hostname TEXT,
+                mac TEXT PRIMARY KEY,
+                name TEXT,
+                description TEXT,
                 vendor TEXT,
-                ports TEXT,
                 first_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (scan_id) REFERENCES scans(id),
-                UNIQUE(mac)
+                last_ip TEXT,
+                last_hostname TEXT
             )
         """)
 
-        # Index for faster lookups
+        # Device scan history - tracks each time a device is seen in a scan
         conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_devices_mac ON devices(mac)
+            CREATE TABLE IF NOT EXISTS device_scan_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mac TEXT NOT NULL,
+                scan_id INTEGER NOT NULL,
+                ip TEXT NOT NULL,
+                hostname TEXT,
+                ports TEXT,
+                scan_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (mac) REFERENCES devices(mac) ON DELETE CASCADE,
+                FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE CASCADE
+            )
+        """)
+
+        # Indexes for faster lookups
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_device_scan_history_mac ON device_scan_history(mac)
         """)
 
         conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_devices_ip ON devices(ip)
+            CREATE INDEX IF NOT EXISTS idx_device_scan_history_scan_id ON device_scan_history(scan_id)
         """)
 
         conn.execute("""
@@ -104,41 +118,65 @@ def save_scan(network: str, devices: List[Dict]) -> int:
         # Save devices
         for device in devices:
             ports_json = json.dumps(device.get('open_ports', []))
+            mac = device['mac']
+            ip = device['ip']
+            hostname = device.get('hostname') or ''
+            vendor = device.get('vendor') or ''
 
             # Check if device exists (by MAC)
             existing = conn.execute(
-                "SELECT id FROM devices WHERE mac = ?",
-                (device['mac'],)
+                "SELECT mac, name FROM devices WHERE mac = ?",
+                (mac,)
             ).fetchone()
 
             if existing:
-                # Update existing device
-                conn.execute("""
-                    UPDATE devices
-                    SET ip = ?, hostname = ?, vendor = ?, ports = ?,
-                        last_seen = CURRENT_TIMESTAMP, scan_id = ?
-                    WHERE mac = ?
-                """, (
-                    device['ip'],
-                    device['hostname'],
-                    device['vendor'],
-                    ports_json,
-                    scan_id,
-                    device['mac']
-                ))
+                # Update existing device - preserve custom name unless it's generic and we found a better one
+                existing_name = existing['name']
+
+                # Determine if we should update the name:
+                # 1. Current name is "Unknown" and we found a hostname
+                # 2. Current name looks like an IP address and we found a hostname
+                is_ip_pattern = re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', existing_name or '')
+
+                should_update_name = (
+                    hostname and
+                    hostname != "Unknown" and
+                    hostname.strip() != "" and
+                    (existing_name == "Unknown" or is_ip_pattern)
+                )
+
+                if should_update_name:
+                    conn.execute("""
+                        UPDATE devices
+                        SET name = ?,
+                            last_ip = ?,
+                            last_hostname = ?,
+                            vendor = ?,
+                            last_seen = CURRENT_TIMESTAMP
+                        WHERE mac = ?
+                    """, (hostname, ip, hostname, vendor, mac))
+                else:
+                    conn.execute("""
+                        UPDATE devices
+                        SET last_ip = ?,
+                            last_hostname = ?,
+                            vendor = ?,
+                            last_seen = CURRENT_TIMESTAMP
+                        WHERE mac = ?
+                    """, (ip, hostname, vendor, mac))
             else:
-                # Insert new device
+                # Insert new device - name defaults to hostname or IP
+                default_name = hostname if hostname else ip
                 conn.execute("""
-                    INSERT INTO devices (scan_id, ip, mac, hostname, vendor, ports)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                """, (
-                    scan_id,
-                    device['ip'],
-                    device['mac'],
-                    device['hostname'],
-                    device['vendor'],
-                    ports_json
-                ))
+                    INSERT INTO devices (mac, name, vendor, last_ip, last_hostname)
+                    VALUES (?, ?, ?, ?, ?)
+                """, (mac, default_name, vendor, ip, hostname))
+
+            # Add to scan history
+            conn.execute("""
+                INSERT INTO device_scan_history (mac, scan_id, ip, hostname, ports)
+                VALUES (?, ?, ?, ?, ?)
+            """, (mac, scan_id, ip, hostname, ports_json))
 
         conn.commit()
         return scan_id
@@ -177,10 +215,17 @@ def get_scan_devices(scan_id: int) -> List[Dict]:
     """
     with get_db() as conn:
         cursor = conn.execute("""
-            SELECT ip, mac, hostname, vendor, ports, first_seen, last_seen
-            FROM devices
-            WHERE scan_id = ?
-            ORDER BY ip
+            SELECT
+                d.mac,
+                d.name,
+                d.vendor,
+                dsh.ip,
+                dsh.hostname,
+                dsh.ports
+            FROM device_scan_history dsh
+            JOIN devices d ON dsh.mac = d.mac
+            WHERE dsh.scan_id = ?
+            ORDER BY dsh.ip
         """, (scan_id,))
 
         devices = []
@@ -204,13 +249,28 @@ def get_all_known_devices() -> List[Dict]:
     Get all known devices across all scans.
 
     Returns:
-        List of device dictionaries
+        List of device dictionaries with most recent scan data
     """
     with get_db() as conn:
         cursor = conn.execute("""
-            SELECT ip, mac, hostname, vendor, ports, first_seen, last_seen
-            FROM devices
-            ORDER BY last_seen DESC
+            SELECT
+                d.mac,
+                d.name,
+                d.vendor,
+                d.last_ip as ip,
+                d.last_hostname as hostname,
+                d.first_seen,
+                d.last_seen,
+                dsh.ports
+            FROM devices d
+            LEFT JOIN device_scan_history dsh ON d.mac = dsh.mac
+            WHERE dsh.id = (
+                SELECT id FROM device_scan_history
+                WHERE mac = d.mac
+                ORDER BY scan_date DESC
+                LIMIT 1
+            ) OR dsh.id IS NULL
+            ORDER BY d.last_seen DESC
         """)
 
         devices = []
@@ -231,7 +291,7 @@ def get_all_known_devices() -> List[Dict]:
 
 def get_device_by_mac(mac: str) -> Optional[Dict]:
     """
-    Get a device by MAC address.
+    Get a device by MAC address with full details.
 
     Args:
         mac: MAC address
@@ -241,17 +301,103 @@ def get_device_by_mac(mac: str) -> Optional[Dict]:
     """
     with get_db() as conn:
         cursor = conn.execute("""
-            SELECT ip, mac, hostname, vendor, ports, first_seen, last_seen
-            FROM devices
-            WHERE mac = ?
+            SELECT
+                d.mac,
+                d.name,
+                d.description,
+                d.vendor,
+                d.last_ip as ip,
+                d.last_hostname as hostname,
+                d.first_seen,
+                d.last_seen
+            FROM devices d
+            WHERE d.mac = ?
         """, (mac,))
 
         row = cursor.fetchone()
         if row:
-            device = dict(row)
-            device['open_ports'] = json.loads(device['ports']) if device['ports'] else []
-            return device
+            return dict(row)
         return None
+
+
+def get_device_scan_history(mac: str) -> List[Dict]:
+    """
+    Get scan history for a specific device.
+
+    Args:
+        mac: MAC address
+
+    Returns:
+        List of scan history entries
+    """
+    with get_db() as conn:
+        cursor = conn.execute("""
+            SELECT
+                dsh.scan_date,
+                dsh.ip,
+                dsh.hostname,
+                dsh.ports,
+                s.network
+            FROM device_scan_history dsh
+            JOIN scans s ON dsh.scan_id = s.id
+            WHERE dsh.mac = ?
+            ORDER BY dsh.scan_date DESC
+        """, (mac,))
+
+        history = []
+        for row in cursor.fetchall():
+            entry = dict(row)
+            # Parse ports JSON
+            entry['open_ports'] = json.loads(entry['ports']) if entry['ports'] else []
+            # Format ports for display
+            if entry['open_ports']:
+                ports_list = [f"{p['port']}/{p['service']}" for p in entry['open_ports']]
+                entry['ports'] = ", ".join(ports_list)
+            else:
+                entry['ports'] = ""
+            history.append(entry)
+
+        return history
+
+
+def update_device_name(mac: str, name: str) -> bool:
+    """
+    Update device name.
+
+    Args:
+        mac: MAC address
+        name: New name
+
+    Returns:
+        True if successful
+    """
+    with get_db() as conn:
+        cursor = conn.execute(
+            "UPDATE devices SET name = ? WHERE mac = ?",
+            (name, mac)
+        )
+        conn.commit()
+        return cursor.rowcount > 0
+
+
+def update_device_description(mac: str, description: str) -> bool:
+    """
+    Update device description.
+
+    Args:
+        mac: MAC address
+        description: New description
+
+    Returns:
+        True if successful
+    """
+    with get_db() as conn:
+        cursor = conn.execute(
+            "UPDATE devices SET description = ? WHERE mac = ?",
+            (description, mac)
+        )
+        conn.commit()
+        return cursor.rowcount > 0
 
 
 ## Authentication Functions ##
@@ -375,6 +521,76 @@ def user_exists(username: str) -> bool:
         )
         row = cursor.fetchone()
         return row['count'] > 0
+
+
+def get_or_create_oidc_user(oidc_sub: str, username: str, email: str = None) -> Optional[Dict]:
+    """
+    Get or create a user from OIDC authentication.
+
+    Args:
+        oidc_sub: OIDC subject identifier (unique)
+        username: Username from OIDC provider
+        email: Email from OIDC provider
+
+    Returns:
+        User dictionary
+    """
+    with get_db() as conn:
+        # First try to find by OIDC sub
+        cursor = conn.execute(
+            "SELECT id, username, is_admin, auth_provider FROM users WHERE oidc_sub = ?",
+            (oidc_sub,)
+        )
+        row = cursor.fetchone()
+
+        if row:
+            # Update last login
+            conn.execute(
+                "UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = ?",
+                (row['id'],)
+            )
+            conn.commit()
+            return dict(row)
+
+        # User doesn't exist, create new OIDC user
+        # Use email as username if provided, otherwise use username from OIDC
+        display_name = email if email else username
+
+        # Generate a dummy password hash (won't be used for OIDC users)
+        dummy_hash = bcrypt.hashpw(b'oidc_user_no_password', bcrypt.gensalt()).decode('utf-8')
+
+        try:
+            cursor = conn.execute(
+                """INSERT INTO users (username, password_hash, is_admin, auth_provider, oidc_sub)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (display_name, dummy_hash, True, 'oidc', oidc_sub)
+            )
+            conn.commit()
+            user_id = cursor.lastrowid
+
+            return {
+                'id': user_id,
+                'username': display_name,
+                'is_admin': True,
+                'auth_provider': 'oidc'
+            }
+        except sqlite3.IntegrityError:
+            # Username collision, try with sub appended
+            display_name = f"{display_name}-{oidc_sub[:8]}"
+            cursor = conn.execute(
+                """INSERT INTO users (username, password_hash, is_admin, auth_provider, oidc_sub)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (display_name, dummy_hash, True, 'oidc', oidc_sub)
+            )
+            conn.commit()
+            user_id = cursor.lastrowid
+
+            return {
+                'id': user_id,
+                'username': display_name,
+                'is_admin': True,
+                'auth_provider': 'oidc'
+            }
 
 
 # Initialize database on module import

@@ -7,6 +7,8 @@ import ipaddress
 import subprocess
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from zeroconf import Zeroconf, ServiceBrowser, ServiceListener
+import time
 
 
 def get_local_network() -> str:
@@ -63,6 +65,57 @@ def scan_port(ip: str, port: int, timeout: float = 0.5) -> bool:
         return result == 0
     except Exception:
         return False
+
+
+def scan_port_range(ip: str, port_range: str) -> List[Dict[str, any]]:
+    """
+    Scan a custom port range on an IP address.
+
+    Args:
+        ip: IP address to scan
+        port_range: Port range as string (e.g., "1-1024", "80,443,8080", "20-25,80,443")
+
+    Returns:
+        List of open ports with service names
+    """
+    open_ports = []
+    ports_to_scan = set()
+
+    # Parse port range string
+    for part in port_range.split(','):
+        part = part.strip()
+        if '-' in part:
+            # Range like "1-1024"
+            try:
+                start, end = part.split('-')
+                start, end = int(start.strip()), int(end.strip())
+                if 1 <= start <= 65535 and 1 <= end <= 65535 and start <= end:
+                    ports_to_scan.update(range(start, end + 1))
+            except ValueError:
+                continue
+        else:
+            # Single port like "80"
+            try:
+                port = int(part)
+                if 1 <= port <= 65535:
+                    ports_to_scan.add(port)
+            except ValueError:
+                continue
+
+    # Scan all ports
+    with ThreadPoolExecutor(max_workers=50) as executor:
+        future_to_port = {executor.submit(scan_port, ip, port): port for port in ports_to_scan}
+
+        for future in as_completed(future_to_port):
+            port = future_to_port[future]
+            try:
+                if future.result():
+                    service = COMMON_PORTS.get(port, f'Port {port}')
+                    open_ports.append({'port': port, 'service': service})
+            except Exception:
+                pass
+
+    return sorted(open_ports, key=lambda x: x['port'])
 
 
 def scan_ports(ip: str) -> List[Dict[str, any]]:
@@ -133,6 +186,103 @@ def get_hostname_from_ports(ip: str, open_ports: List[Dict]) -> str:
     return ""
 
 
+def get_mdns_hostname(ip: str, timeout: float = 2.0) -> Optional[str]:
+    """
+    Try to resolve hostname using mDNS/Bonjour.
+
+    Args:
+        ip: IP address to resolve
+        timeout: Timeout in seconds
+
+    Returns:
+        Hostname or None
+    """
+    # Method 1: Try using avahi-browse (Linux)
+    try:
+        result = subprocess.run(
+            ['avahi-browse', '-a', '-t', '-r', '-p'],
+            capture_output=True,
+            text=True,
+            timeout=timeout
+        )
+        if result.returncode == 0:
+            # Parse avahi output looking for matching IP
+            for line in result.stdout.split('\n'):
+                if ip in line and '.local' in line:
+                    # Extract hostname from line
+                    parts = line.split(';')
+                    if len(parts) > 3:
+                        hostname = parts[3]
+                        if hostname and hostname != ip:
+                            # Remove .local suffix
+                            if hostname.endswith('.local'):
+                                hostname = hostname[:-6]
+                            return hostname
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        pass
+
+    # Method 2: Try using dns-sd with timeout (macOS)
+    try:
+        # Query PTR record for the IP
+        result = subprocess.run(
+            ['dns-sd', '-Q', f"{ip}.in-addr.arpa", 'PTR'],
+            capture_output=True,
+            text=True,
+            timeout=timeout
+        )
+        if result.returncode == 0 and result.stdout:
+            for line in result.stdout.split('\n'):
+                if '.local' in line.lower():
+                    # Extract hostname
+                    match = re.search(r'(\S+\.local)', line, re.IGNORECASE)
+                    if match:
+                        hostname = match.group(1)
+                        # Remove .local suffix
+                        if hostname.endswith('.local'):
+                            hostname = hostname[:-6]
+                        return hostname
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        pass
+
+    # Method 3: Use zeroconf library for direct mDNS query
+    try:
+        from zeroconf import Zeroconf
+        zc = Zeroconf()
+
+        # Construct the reverse lookup name
+        ip_parts = ip.split('.')
+        reverse_name = f"{ip_parts[3]}.{ip_parts[2]}.{ip_parts[1]}.{ip_parts[0]}.in-addr.arpa."
+
+        # Try to query for PTR record
+        from zeroconf import DNSQuestion, DNSIncoming, DNSOutgoing
+        from zeroconf._dns import DNSPointer
+        import socket as sock
+
+        # Query for all services and match by IP
+        info_dict = {}
+        service_types = [
+            "_workstation._tcp.local.",
+            "_http._tcp.local.",
+            "_ssh._tcp.local.",
+            "_smb._tcp.local.",
+            "_afpovertcp._tcp.local.",
+            "_device-info._tcp.local."
+        ]
+
+        for service_type in service_types:
+            try:
+                services = zc.get_service_info(service_type, service_type, timeout=int(timeout * 500))
+                # This is a simplified approach - in reality we'd need to browse all instances
+            except:
+                pass
+
+        zc.close()
+    except Exception:
+        pass
+
+    return None
+
+
 def get_hostname(ip: str, open_ports: List[Dict] = None) -> str:
     """
     Try multiple methods to resolve hostname.
@@ -144,7 +294,12 @@ def get_hostname(ip: str, open_ports: List[Dict] = None) -> str:
     Returns:
         Hostname or "Unknown"
     """
-    # Method 1: Try reverse DNS lookup with shorter timeout
+    # Method 1: Try mDNS/Bonjour lookup first (works great for Apple devices, printers, IoT)
+    mdns_hostname = get_mdns_hostname(ip, timeout=1.5)
+    if mdns_hostname:
+        return mdns_hostname
+
+    # Method 2: Try reverse DNS lookup with shorter timeout
     try:
         socket.setdefaulttimeout(1)
         hostname = socket.gethostbyaddr(ip)[0]

@@ -226,6 +226,12 @@
             text-transform: uppercase;
             font-size: 12px;
             letter-spacing: 0.5px;
+            user-select: none;
+        }
+
+        th[onclick]:hover {
+            background: var(--bg-card-hover);
+            color: var(--accent-blue);
         }
 
         th:first-child {
@@ -501,10 +507,10 @@
                 <table id="deviceTable">
                     <thead>
                         <tr>
-                            <th>IP Address</th>
-                            <th>MAC Address</th>
-                            <th>Vendor</th>
-                            <th>Hostname</th>
+                            <th onclick="sortTable('ip')" style="cursor: pointer;">IP Address <span id="sort-ip"></span></th>
+                            <th onclick="sortTable('mac')" style="cursor: pointer;">MAC Address <span id="sort-mac"></span></th>
+                            <th onclick="sortTable('vendor')" style="cursor: pointer;">Vendor <span id="sort-vendor"></span></th>
+                            <th onclick="sortTable('name')" style="cursor: pointer;">Name <span id="sort-name"></span></th>
                             <th>Open Ports</th>
                         </tr>
                     </thead>
@@ -549,6 +555,7 @@
 
             socket.on('device_found', (device) => {
                 console.log('Device found:', device);
+                currentDevices.push(device);
                 addDeviceToTable(device);
                 deviceCount++;
                 document.getElementById('deviceCount').textContent = `Found ${deviceCount} device(s)...`;
@@ -612,11 +619,12 @@
                         const results = document.getElementById('results');
 
                         deviceList.innerHTML = '';
+                        currentDevices = scanData.devices;
 
                         const scanDate = new Date(lastScan.scan_date);
                         deviceCount.textContent = `Last scan: ${scanDate.toLocaleString()} - ${scanData.devices.length} device(s) on ${lastScan.network}`;
 
-                        scanData.devices.forEach(device => {
+                        currentDevices.forEach(device => {
                             addDeviceToTable(device);
                         });
 
@@ -654,6 +662,11 @@
             const networkInput = document.getElementById('networkInput');
             const network = networkInput.value.trim() || null;
 
+            // Clear previous scan data
+            currentDevices = [];
+            document.getElementById('deviceList').innerHTML = '';
+            deviceCount = 0;
+
             btn.disabled = true;
             btn.textContent = 'Scanning...';
             showStatus('Scanning network... Devices will appear as they are discovered.', 'scanning');
@@ -663,12 +676,13 @@
         }
 
         function createPortLinks(ip, portsString) {
-            if (!portsString) {
-                return '<span class="no-ports">None</span>';
-            }
+            try {
+                if (!portsString || portsString.trim() === '') {
+                    return '<span class="no-ports">None</span>';
+                }
 
-            // Parse the ports string (e.g., "80/HTTP, 443/HTTPS")
-            const portPairs = portsString.split(', ');
+                // Parse the ports string (e.g., "80/HTTP, 443/HTTPS")
+                const portPairs = portsString.split(', ');
             const links = portPairs.map(pair => {
                 const [port, service] = pair.split('/');
                 let url = '';
@@ -692,21 +706,102 @@
                 return `<a href="${url}" target="_blank" class="port-link" title="Open ${service} on ${ip}:${port}">${port}/${service}</a>`;
             });
 
-            return '<span class="ports">' + links.join(', ') + '</span>';
+                return '<span class="ports">' + links.join(', ') + '</span>';
+            } catch (error) {
+                console.error('Error creating port links:', error, 'IP:', ip, 'Ports:', portsString);
+                return '<span class="no-ports">Error</span>';
+            }
+        }
+
+        // Store devices for sorting
+        let currentDevices = [];
+        let sortColumn = null;
+        let sortAscending = true;
+
+        function ipToNumber(ip) {
+            // Convert IP address to number for numerical sorting
+            const parts = ip.split('.');
+            return (parseInt(parts[0]) * 16777216) +
+                   (parseInt(parts[1]) * 65536) +
+                   (parseInt(parts[2]) * 256) +
+                   parseInt(parts[3]);
+        }
+
+        function sortTable(column) {
+            // Toggle sort direction if clicking same column
+            if (sortColumn === column) {
+                sortAscending = !sortAscending;
+            } else {
+                sortColumn = column;
+                sortAscending = true;
+            }
+
+            // Sort the devices array
+            currentDevices.sort((a, b) => {
+                let aVal, bVal;
+
+                if (column === 'ip') {
+                    aVal = ipToNumber(a.ip);
+                    bVal = ipToNumber(b.ip);
+                } else if (column === 'mac') {
+                    aVal = a.mac;
+                    bVal = b.mac;
+                } else if (column === 'vendor') {
+                    aVal = (a.vendor || '').toLowerCase();
+                    bVal = (b.vendor || '').toLowerCase();
+                } else if (column === 'name') {
+                    aVal = (a.name || a.hostname || a.ip).toLowerCase();
+                    bVal = (b.name || b.hostname || b.ip).toLowerCase();
+                }
+
+                if (aVal < bVal) return sortAscending ? -1 : 1;
+                if (aVal > bVal) return sortAscending ? 1 : -1;
+                return 0;
+            });
+
+            // Update sort indicators
+            ['ip', 'mac', 'vendor', 'name'].forEach(col => {
+                const indicator = document.getElementById(`sort-${col}`);
+                if (col === column) {
+                    indicator.textContent = sortAscending ? ' ▲' : ' ▼';
+                } else {
+                    indicator.textContent = '';
+                }
+            });
+
+            // Re-render the table
+            renderDevices();
+        }
+
+        function renderDevices() {
+            const deviceList = document.getElementById('deviceList');
+            deviceList.innerHTML = '';
+
+            currentDevices.forEach(device => {
+                addDeviceToTable(device);
+            });
         }
 
         function addDeviceToTable(device) {
+            if (!device || !device.ip) {
+                console.error('Invalid device data:', device);
+                return;
+            }
+
             const deviceList = document.getElementById('deviceList');
             const row = document.createElement('tr');
+            row.style.cursor = 'pointer';
+            row.onclick = () => window.location.href = `/device/${device.mac}`;
 
-            const portsDisplay = createPortLinks(device.ip, device.ports);
+            const portsDisplay = createPortLinks(device.ip, device.ports || '');
+            const displayName = device.name || device.hostname || device.ip;
 
             row.innerHTML = `
-                <td class="ip">${device.ip}</td>
-                <td class="mac">${device.mac}</td>
-                <td class="vendor">${device.vendor}</td>
-                <td class="hostname">${device.hostname}</td>
-                <td>${portsDisplay}</td>
+                <td class="ip">${device.ip || ''}</td>
+                <td class="mac">${device.mac || ''}</td>
+                <td class="vendor">${device.vendor || ''}</td>
+                <td class="hostname">${displayName || ''}</td>
+                <td onclick="event.stopPropagation()">${portsDisplay}</td>
             `;
 
             // CSS animation handles the fade-in

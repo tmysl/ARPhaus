@@ -1,21 +1,40 @@
 """Flask web application for network scanner."""
-from flask import Flask, render_template, jsonify, request, redirect, url_for, flash
+from flask import Flask, render_template, jsonify, request, redirect, url_for, flash, session
 from flask_socketio import SocketIO, emit
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
-from scanner import scan_network_progressive, get_local_network
+from authlib.integrations.flask_client import OAuth
+from scanner import scan_network_progressive, get_local_network, scan_port_range
 from database import (save_scan, get_scan_history, get_scan_devices, get_all_known_devices,
-                      verify_user, get_user_by_id, create_user, user_exists)
+                      verify_user, get_user_by_id, create_user, user_exists,
+                      get_device_by_mac, get_device_scan_history,
+                      update_device_name, update_device_description,
+                      get_or_create_oidc_user)
 import os
 from threading import Thread
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'scanner-secret-key-change-in-production'
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'scanner-secret-key-change-in-production')
 socketio = SocketIO(app, cors_allowed_origins="*")
 
 # Flask-Login setup
 login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'login'
+
+# OIDC Configuration
+oauth = OAuth(app)
+oidc_enabled = os.environ.get('OIDC_ENABLED', 'false').lower() == 'true'
+
+if oidc_enabled:
+    oidc = oauth.register(
+        name='oidc',
+        client_id=os.environ.get('OIDC_CLIENT_ID'),
+        client_secret=os.environ.get('OIDC_CLIENT_SECRET'),
+        server_metadata_url=os.environ.get('OIDC_DISCOVERY_URL'),
+        client_kwargs={
+            'scope': 'openid email profile'
+        }
+    )
 
 
 class User(UserMixin):
@@ -65,7 +84,63 @@ def login():
         else:
             flash('Invalid username or password', 'error')
 
-    return render_template('login.html')
+    return render_template('login.html', oidc_enabled=oidc_enabled)
+
+
+@app.route('/login/oidc')
+def login_oidc():
+    """Initiate OIDC login."""
+    if not oidc_enabled:
+        flash('OIDC authentication is not enabled', 'error')
+        return redirect(url_for('login'))
+
+    redirect_uri = url_for('oidc_callback', _external=True)
+    return oidc.authorize_redirect(redirect_uri)
+
+
+@app.route('/callback')
+def oidc_callback():
+    """OIDC callback handler."""
+    if not oidc_enabled:
+        flash('OIDC authentication is not enabled', 'error')
+        return redirect(url_for('login'))
+
+    try:
+        token = oidc.authorize_access_token()
+        user_info = token.get('userinfo')
+
+        if not user_info:
+            # Try to fetch userinfo separately
+            user_info = oidc.userinfo(token=token)
+
+        # Extract user details
+        oidc_sub = user_info.get('sub')
+        username = user_info.get('preferred_username') or user_info.get('name') or user_info.get('email')
+        email = user_info.get('email')
+
+        if not oidc_sub:
+            flash('Invalid OIDC response: missing subject', 'error')
+            return redirect(url_for('login'))
+
+        # Get or create user
+        user_data = get_or_create_oidc_user(oidc_sub, username, email)
+
+        if user_data:
+            user = User(
+                user_data['id'],
+                user_data['username'],
+                user_data['is_admin'],
+                user_data['auth_provider']
+            )
+            login_user(user, remember=True)
+            return redirect(url_for('index'))
+        else:
+            flash('Failed to create user account', 'error')
+            return redirect(url_for('login'))
+
+    except Exception as e:
+        flash(f'OIDC authentication failed: {str(e)}', 'error')
+        return redirect(url_for('login'))
 
 
 @app.route('/logout')
@@ -181,6 +256,111 @@ def api_all_devices():
         return jsonify({
             'success': True,
             'devices': devices
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@app.route('/device/<mac>')
+@login_required
+def device_detail(mac):
+    """Device detail page."""
+    device = get_device_by_mac(mac)
+    if not device:
+        flash('Device not found', 'error')
+        return redirect(url_for('index'))
+
+    history = get_device_scan_history(mac)
+
+    # Get latest ports from most recent scan
+    latest_ports = []
+    if history and len(history) > 0:
+        latest_ports = history[0].get('open_ports', [])
+
+    return render_template('device_detail.html',
+                         device=device,
+                         history=history,
+                         latest_ports=latest_ports,
+                         username=current_user.username)
+
+
+@app.route('/api/device/<mac>/name', methods=['POST'])
+@login_required
+def api_update_device_name(mac):
+    """Update device name."""
+    try:
+        data = request.get_json()
+        name = data.get('name', '').strip()
+
+        if not name:
+            return jsonify({
+                'success': False,
+                'error': 'Name cannot be empty'
+            }), 400
+
+        success = update_device_name(mac, name)
+        return jsonify({
+            'success': success
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@app.route('/api/device/<mac>/description', methods=['POST'])
+@login_required
+def api_update_device_description(mac):
+    """Update device description."""
+    try:
+        data = request.get_json()
+        description = data.get('description', '').strip()
+
+        success = update_device_description(mac, description)
+        return jsonify({
+            'success': success
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@app.route('/api/device/<mac>/scan-ports', methods=['POST'])
+@login_required
+def api_scan_device_ports(mac):
+    """Scan custom port range for a device."""
+    try:
+        # Get device to find IP
+        device = get_device_by_mac(mac)
+        if not device:
+            return jsonify({
+                'success': False,
+                'error': 'Device not found'
+            }), 404
+
+        data = request.get_json()
+        port_range = data.get('port_range', '').strip()
+
+        if not port_range:
+            return jsonify({
+                'success': False,
+                'error': 'Port range is required'
+            }), 400
+
+        # Scan the ports
+        ip = device['ip']
+        open_ports = scan_port_range(ip, port_range)
+
+        return jsonify({
+            'success': True,
+            'open_ports': open_ports,
+            'scanned_range': port_range
         })
     except Exception as e:
         return jsonify({
