@@ -148,7 +148,6 @@ This is normal for devices that don't advertise their hostname via DNS, mDNS, or
 
 ## Upcoming Features
 
-- OIDC authentication (PocketID, Authentik)
 - Device grouping and tagging
 - Alert notifications for new devices
 - Export scan results
