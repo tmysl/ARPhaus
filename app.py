@@ -14,6 +14,18 @@ from threading import Thread
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'scanner-secret-key-change-in-production')
+
+# Support for running behind a reverse proxy (like Caddy)
+from werkzeug.middleware.proxy_fix import ProxyFix
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+
+# Set preferred URL scheme for HTTPS behind reverse proxy
+app.config['PREFERRED_URL_SCHEME'] = os.environ.get('PREFERRED_URL_SCHEME', 'http')
+
+# Optional: Set server name for proper URL generation
+if os.environ.get('SERVER_NAME'):
+    app.config['SERVER_NAME'] = os.environ.get('SERVER_NAME')
+
 socketio = SocketIO(app, cors_allowed_origins="*")
 
 # Flask-Login setup

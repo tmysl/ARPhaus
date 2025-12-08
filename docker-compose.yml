@@ -37,6 +37,10 @@ services:
       - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET:-}
       - OIDC_DISCOVERY_URL=${OIDC_DISCOVERY_URL:-}
 
+      # Reverse Proxy Configuration (for HTTPS/SSL termination)
+      - PREFERRED_URL_SCHEME=${PREFERRED_URL_SCHEME:-http}
+      - SERVER_NAME=${SERVER_NAME:-}
+
     restart: unless-stopped
 
     # Health check to ensure service is running
