@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arphaus Scanner</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-dark: #0a0e17;
+            --bg-card: #121821;
+            --bg-card-hover: #1a1f2e;
+            --accent-blue: #5b7c99;
+            --accent-blue-light: #6d91b3;
+            --accent-blue-dark: #4a6580;
+            --text-primary: #e4e6eb;
+            --text-secondary: #a0a4b8;
+            --border-color: #1f2937;
+            --success: #4ade80;
+            --warning: #fbbf24;
+            --error: #f87171;
+        }
+
+        body {
+            font-family: 'IBM Plex Mono', monospace;
+            background: var(--bg-dark);
+            background-image:
+                radial-gradient(at 20% 20%, rgba(91, 124, 153, 0.05) 0px, transparent 50%),
+                radial-gradient(at 80% 80%, rgba(91, 124, 153, 0.05) 0px, transparent 50%);
+            min-height: 100vh;
+            padding: 20px;
+            color: var(--text-primary);
+        }
+
+        /* Custom scrollbar for dark theme */
+        ::-webkit-scrollbar {
+            width: 12px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-dark);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--accent-blue-dark);
+            border-radius: 6px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--accent-blue);
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: var(--bg-card);
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 20px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .logo-title {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .logo {
+            width: 48px;
+            height: 48px;
+        }
+
+        h1 {
+            color: var(--text-primary);
+            font-size: 28px;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        .network-info {
+            color: var(--text-secondary);
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            min-width: 200px;
+            padding: 12px 15px;
+            background: var(--bg-dark);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            font-size: 14px;
+            color: var(--text-primary);
+            transition: all 0.3s;
+        }
+
+        input[type="text"]:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 3px rgba(91, 124, 153, 0.1);
+        }
+
+        input[type="text"]::placeholder {
+            color: var(--text-secondary);
+        }
+
+        button {
+            padding: 12px 30px;
+            background: var(--accent-blue);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background: var(--accent-blue-light);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(91, 124, 153, 0.3);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status {
+            background: var(--bg-card);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 1px solid var(--border-color);
+            text-align: center;
+        }
+
+        .status.scanning {
+            border-left: 4px solid var(--warning);
+            background: rgba(251, 191, 36, 0.05);
+        }
+
+        .status.success {
+            border-left: 4px solid var(--success);
+            background: rgba(74, 222, 128, 0.05);
+        }
+
+        .status.error {
+            border-left: 4px solid var(--error);
+            background: rgba(248, 113, 113, 0.05);
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid var(--border-color);
+            border-top: 3px solid var(--accent-blue);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 10px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .results {
+            background: var(--bg-card);
+            border-radius: 12px;
+            padding: 30px;
+            border: 1px solid var(--border-color);
+        }
+
+        .results h2 {
+            color: var(--text-primary);
+            margin-bottom: 20px;
+            font-size: 22px;
+            font-weight: 600;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        thead {
+            background: rgba(91, 124, 153, 0.15);
+            border-bottom: 2px solid var(--accent-blue);
+        }
+
+        th {
+            padding: 15px;
+            text-align: left;
+            font-weight: 600;
+            color: var(--accent-blue-light);
+            text-transform: uppercase;
+            font-size: 12px;
+            letter-spacing: 0.5px;
+        }
+
+        th:first-child {
+            border-top-left-radius: 8px;
+        }
+
+        th:last-child {
+            border-top-right-radius: 8px;
+        }
+
+        tbody tr {
+            border-bottom: 1px solid var(--border-color);
+            transition: all 0.2s;
+        }
+
+        tbody tr:hover {
+            background-color: var(--bg-card-hover);
+        }
+
+        tbody tr:last-child {
+            border-bottom: none;
+        }
+
+        td {
+            padding: 15px;
+            color: var(--text-primary);
+        }
+
+        .ip {
+            font-weight: 600;
+            color: var(--accent-blue-light);
+        }
+
+        .mac {
+            color: var(--text-secondary);
+            font-size: 13px;
+        }
+
+        .hostname {
+            color: var(--text-primary);
+        }
+
+        .vendor {
+            color: var(--text-secondary);
+            font-style: italic;
+            font-size: 13px;
+        }
+
+        .ports {
+            color: var(--success);
+            font-size: 12px;
+        }
+
+        .port-link {
+            color: var(--success);
+            text-decoration: none;
+            padding: 2px 6px;
+            border-radius: 4px;
+            transition: all 0.2s;
+            display: inline-block;
+        }
+
+        .port-link:hover {
+            background: rgba(74, 222, 128, 0.1);
+            color: #4ade80;
+            text-decoration: underline;
+        }
+
+        .port-link:active {
+            transform: scale(0.95);
+        }
+
+        .no-ports {
+            color: var(--text-secondary);
+            font-style: italic;
+            opacity: 0.6;
+        }
+
+        .no-results {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-secondary);
+        }
+
+        .device-count {
+            color: var(--text-secondary);
+            font-size: 14px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .device-count::before {
+            content: "•";
+            color: var(--accent-blue);
+            font-size: 20px;
+        }
+
+        /* Tab navigation */
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .tab-button {
+            padding: 10px 20px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .tab-button:hover {
+            background: var(--bg-card-hover);
+            color: var(--text-primary);
+        }
+
+        .tab-button.active {
+            background: var(--accent-blue);
+            color: white;
+            border-color: var(--accent-blue);
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* History list */
+        .history-list {
+            list-style: none;
+        }
+
+        .history-item {
+            background: var(--bg-card-hover);
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .history-item:hover {
+            border-color: var(--accent-blue);
+            transform: translateX(5px);
+        }
+
+        .history-date {
+            color: var(--text-secondary);
+            font-size: 12px;
+        }
+
+        .history-network {
+            color: var(--accent-blue-light);
+            font-weight: 600;
+            margin: 5px 0;
+        }
+
+        .history-count {
+            color: var(--text-secondary);
+            font-size: 13px;
+        }
+
+        /* Fade-in animation for new devices */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        tbody tr {
+            animation: fadeInUp 0.3s ease-out;
+        }
+
+        @media (max-width: 768px) {
+            body {
+                padding: 10px;
+            }
+
+            .header {
+                padding: 20px;
+            }
+
+            .logo-title {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .logo {
+                width: 40px;
+                height: 40px;
+            }
+
+            h1 {
+                font-size: 24px;
+            }
+
+            .controls {
+                flex-direction: column;
+            }
+
+            input[type="text"] {
+                width: 100%;
+            }
+
+            .results {
+                padding: 20px;
+                overflow-x: auto;
+            }
+
+            table {
+                font-size: 12px;
+            }
+
+            th, td {
+                padding: 10px 5px;
+                white-space: nowrap;
+            }
+
+            .vendor, .ports {
+                font-size: 11px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo-title">
+                <img src="/static/logo.png" alt="Arphaus Logo" class="logo">
+                <div>
+                    <h1>Arphaus Scanner</h1>
+                    <div style="font-size: 12px; color: var(--text-secondary); margin-top: 5px;">
+                        Logged in as: {{ username }} • <a href="/logout" style="color: var(--accent-blue); text-decoration: none;">Logout</a>
+                    </div>
+                </div>
+            </div>
+            <div class="network-info" id="networkInfo">Loading network information...</div>
+            <div class="controls">
+                <input type="text" id="networkInput" placeholder="Network (e.g., 192.168.1.0/24)" />
+                <button id="scanBtn" onclick="startScan()">Scan Network</button>
+            </div>
+        </div>
+
+        <div class="status" id="status" style="display: none;">
+            <span id="statusMessage"></span>
+        </div>
+
+        <!-- Tab Navigation -->
+        <div class="tabs">
+            <button class="tab-button active" onclick="switchTab('current')">Current Scan</button>
+            <button class="tab-button" onclick="switchTab('history')">Scan History</button>
+        </div>
+
+        <!-- Current Scan Tab -->
+        <div id="tab-current" class="tab-content active">
+            <div class="results" id="results" style="display: none;">
+                <h2>Network Devices</h2>
+                <div class="device-count" id="deviceCount"></div>
+                <table id="deviceTable">
+                    <thead>
+                        <tr>
+                            <th>IP Address</th>
+                            <th>MAC Address</th>
+                            <th>Vendor</th>
+                            <th>Hostname</th>
+                            <th>Open Ports</th>
+                        </tr>
+                    </thead>
+                    <tbody id="deviceList">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- History Tab -->
+        <div id="tab-history" class="tab-content">
+            <div class="results">
+                <h2>Scan History</h2>
+                <ul class="history-list" id="historyList">
+                    <li class="no-results">Loading history...</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script>
+        let scanning = false;
+        let socket = null;
+        let deviceCount = 0;
+
+        // Initialize WebSocket connection
+        function initSocket() {
+            socket = io();
+
+            socket.on('connect', () => {
+                console.log('WebSocket connected');
+            });
+
+            socket.on('scan_start', (data) => {
+                console.log('Scan started:', data);
+                deviceCount = 0;
+                document.getElementById('deviceList').innerHTML = '';
+                document.getElementById('results').style.display = 'block';
+                document.getElementById('deviceCount').textContent = `Scanning ${data.network}...`;
+            });
+
+            socket.on('device_found', (device) => {
+                console.log('Device found:', device);
+                addDeviceToTable(device);
+                deviceCount++;
+                document.getElementById('deviceCount').textContent = `Found ${deviceCount} device(s)...`;
+            });
+
+            socket.on('scan_complete', (data) => {
+                console.log('Scan complete');
+                showStatus(`Scan complete! Found ${deviceCount} device(s).`, 'success');
+                setTimeout(hideStatus, 3000);
+                scanning = false;
+                const btn = document.getElementById('scanBtn');
+                btn.disabled = false;
+                btn.textContent = 'Scan Network';
+                document.getElementById('deviceCount').textContent = `Found ${deviceCount} device(s)`;
+            });
+
+            socket.on('scan_error', (data) => {
+                console.error('Scan error:', data);
+                showStatus(`Error: ${data.error}`, 'error');
+                scanning = false;
+                const btn = document.getElementById('scanBtn');
+                btn.disabled = false;
+                btn.textContent = 'Scan Network';
+            });
+        }
+
+        // Load network info and last scan on page load
+        window.addEventListener('DOMContentLoaded', async () => {
+            initSocket();
+
+            try {
+                const response = await fetch('/api/network');
+                const data = await response.json();
+                if (data.success) {
+                    document.getElementById('networkInfo').textContent = `Detected Network: ${data.network}`;
+                    document.getElementById('networkInput').placeholder = data.network;
+                }
+            } catch (error) {
+                console.error('Error loading network info:', error);
+            }
+
+            // Load the most recent scan
+            loadLastScan();
+        });
+
+        // Load the most recent scan
+        async function loadLastScan() {
+            try {
+                const response = await fetch('/api/history?limit=1');
+                const data = await response.json();
+
+                if (data.success && data.scans.length > 0) {
+                    const lastScan = data.scans[0];
+                    // Load the devices from the last scan
+                    const scanResponse = await fetch(`/api/scan/${lastScan.id}`);
+                    const scanData = await scanResponse.json();
+
+                    if (scanData.success && scanData.devices.length > 0) {
+                        const deviceList = document.getElementById('deviceList');
+                        const deviceCount = document.getElementById('deviceCount');
+                        const results = document.getElementById('results');
+
+                        deviceList.innerHTML = '';
+
+                        const scanDate = new Date(lastScan.scan_date);
+                        deviceCount.textContent = `Last scan: ${scanDate.toLocaleString()} - ${scanData.devices.length} device(s) on ${lastScan.network}`;
+
+                        scanData.devices.forEach(device => {
+                            addDeviceToTable(device);
+                        });
+
+                        results.style.display = 'block';
+                    }
+                }
+            } catch (error) {
+                console.error('Error loading last scan:', error);
+            }
+        }
+
+        function showStatus(message, type = 'info') {
+            const status = document.getElementById('status');
+            const statusMessage = document.getElementById('statusMessage');
+
+            status.className = 'status ' + type;
+            status.style.display = 'block';
+
+            if (type === 'scanning') {
+                statusMessage.innerHTML = `<span class="spinner"></span>${message}`;
+            } else {
+                statusMessage.textContent = message;
+            }
+        }
+
+        function hideStatus() {
+            document.getElementById('status').style.display = 'none';
+        }
+
+        function startScan() {
+            if (scanning) return;
+
+            scanning = true;
+            const btn = document.getElementById('scanBtn');
+            const networkInput = document.getElementById('networkInput');
+            const network = networkInput.value.trim() || null;
+
+            btn.disabled = true;
+            btn.textContent = 'Scanning...';
+            showStatus('Scanning network... Devices will appear as they are discovered.', 'scanning');
+
+            // Emit scan request via WebSocket
+            socket.emit('start_scan', { network: network });
+        }
+
+        function createPortLinks(ip, portsString) {
+            if (!portsString) {
+                return '<span class="no-ports">None</span>';
+            }
+
+            // Parse the ports string (e.g., "80/HTTP, 443/HTTPS")
+            const portPairs = portsString.split(', ');
+            const links = portPairs.map(pair => {
+                const [port, service] = pair.split('/');
+                let url = '';
+
+                // Determine the appropriate URL based on port
+                if (port === '80' || port === '8080') {
+                    url = `http://${ip}:${port}`;
+                } else if (port === '443' || port === '8443') {
+                    url = `https://${ip}:${port}`;
+                } else if (port === '22') {
+                    url = `ssh://${ip}`;
+                } else if (port === '3389') {
+                    url = `rdp://${ip}`;
+                } else if (port === '445') {
+                    url = `smb://${ip}`;
+                } else {
+                    // Generic link for other ports
+                    url = `http://${ip}:${port}`;
+                }
+
+                return `<a href="${url}" target="_blank" class="port-link" title="Open ${service} on ${ip}:${port}">${port}/${service}</a>`;
+            });
+
+            return '<span class="ports">' + links.join(', ') + '</span>';
+        }
+
+        function addDeviceToTable(device) {
+            const deviceList = document.getElementById('deviceList');
+            const row = document.createElement('tr');
+
+            const portsDisplay = createPortLinks(device.ip, device.ports);
+
+            row.innerHTML = `
+                <td class="ip">${device.ip}</td>
+                <td class="mac">${device.mac}</td>
+                <td class="vendor">${device.vendor}</td>
+                <td class="hostname">${device.hostname}</td>
+                <td>${portsDisplay}</td>
+            `;
+
+            // CSS animation handles the fade-in
+            deviceList.appendChild(row);
+        }
+
+
+        // Tab switching
+        function switchTab(tabName) {
+            // Hide all tabs
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+
+            // Deactivate all buttons
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+
+            // Show selected tab
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+
+            // Activate selected button
+            event.target.classList.add('active');
+
+            // Load history if switching to history tab
+            if (tabName === 'history') {
+                loadHistory();
+            }
+        }
+
+        // Load scan history
+        async function loadHistory() {
+            const historyList = document.getElementById('historyList');
+            historyList.innerHTML = '<li class="no-results">Loading history...</li>';
+
+            try {
+                const response = await fetch('/api/history');
+                const data = await response.json();
+
+                if (data.success && data.scans.length > 0) {
+                    historyList.innerHTML = '';
+                    data.scans.forEach(scan => {
+                        const date = new Date(scan.scan_date);
+                        const li = document.createElement('li');
+                        li.className = 'history-item';
+                        li.onclick = () => loadHistoricalScan(scan.id);
+                        li.innerHTML = `
+                            <div class="history-date">${date.toLocaleString()}</div>
+                            <div class="history-network">${scan.network}</div>
+                            <div class="history-count">${scan.device_count} devices found</div>
+                        `;
+                        historyList.appendChild(li);
+                    });
+                } else {
+                    historyList.innerHTML = '<li class="no-results">No scan history yet</li>';
+                }
+            } catch (error) {
+                console.error('Error loading history:', error);
+                historyList.innerHTML = '<li class="no-results">Error loading history</li>';
+            }
+        }
+
+        // Load a historical scan
+        async function loadHistoricalScan(scanId) {
+            try {
+                const response = await fetch(`/api/scan/${scanId}`);
+                const data = await response.json();
+
+                if (data.success) {
+                    // Switch to current tab and display the results
+                    switchTab('current');
+
+                    const deviceList = document.getElementById('deviceList');
+                    const deviceCount = document.getElementById('deviceCount');
+                    const results = document.getElementById('results');
+
+                    deviceList.innerHTML = '';
+                    deviceCount.textContent = `Historical scan - ${data.devices.length} device(s)`;
+
+                    data.devices.forEach(device => {
+                        addDeviceToTable(device);
+                    });
+
+                    results.style.display = 'block';
+                }
+            } catch (error) {
+                console.error('Error loading scan:', error);
+                showStatus('Error loading historical scan', 'error');
+            }
+        }
+
+        // Allow Enter key to trigger scan
+        document.getElementById('networkInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                startScan();
+            }
+        });
+    </script>
+</body>
+</html>

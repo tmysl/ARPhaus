@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  arphaus-scanner:
+    build: .
+    container_name: arphaus-scanner
+
+    # Required for ARP scanning - grants network admin capabilities
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+
+    # Use host network mode to scan the local network
+    # This allows the container to see all devices on your network
+    network_mode: host
+
+    ports:
+      - "5001:5001"
+
+    volumes:
+      # Persist database across container restarts
+      - ./data:/data
+      # Optional: mount static files for easy logo updates
+      - ./static:/app/static
+
+    environment:
+      # Flask configuration
+      - FLASK_ENV=production
+      - SECRET_KEY=${SECRET_KEY:-scanner-secret-key-change-in-production}
+
+      # Database location
+      - DB_PATH=/data/scans.db
+
+    restart: unless-stopped
+
+    # Health check to ensure service is running
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/login"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+# Create named volume for data persistence (alternative to bind mount)
+volumes:
+  scanner-data:
+    driver: local
