@@ -58,12 +58,39 @@ def init_database():
                 name TEXT,
                 description TEXT,
                 vendor TEXT,
+                tags TEXT,
                 first_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 last_ip TEXT,
                 last_hostname TEXT
             )
         """)
+
+        # Add tags column if it doesn't exist (migration)
+        try:
+            conn.execute("ALTER TABLE devices ADD COLUMN tags TEXT")
+        except:
+            pass  # Column already exists
+
+        # Settings table - stores application settings like available tags
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # Initialize default available tags if not exists
+        cursor = conn.execute("SELECT value FROM settings WHERE key = 'available_tags'")
+        if not cursor.fetchone():
+            default_tags = json.dumps([
+                "server", "laptop", "desktop", "iot", "network",
+                "mobile", "printer", "nas", "security", "development"
+            ])
+            conn.execute("""
+                INSERT INTO settings (key, value) VALUES ('available_tags', ?)
+            """, (default_tags,))
 
         # Device scan history - tracks each time a device is seen in a scan
         conn.execute("""
@@ -80,6 +107,47 @@ def init_database():
             )
         """)
 
+        # Tailscale devices table
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS tailscale_devices (
+                id TEXT PRIMARY KEY,
+                name TEXT,
+                hostname TEXT,
+                addresses TEXT,
+                os TEXT,
+                tags TEXT,
+                created TIMESTAMP,
+                last_seen TIMESTAMP,
+                authorized BOOLEAN,
+                user TEXT,
+                machine_key TEXT,
+                node_key TEXT,
+                raw_data TEXT,
+                open_ports TEXT,
+                last_synced TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # Add open_ports column if it doesn't exist (migration)
+        try:
+            conn.execute("ALTER TABLE tailscale_devices ADD COLUMN open_ports TEXT")
+        except:
+            pass  # Column already exists
+
+        # Device links table - links Tailscale devices to local network devices
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS device_links (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tailscale_device_id TEXT NOT NULL,
+                local_device_mac TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                notes TEXT,
+                FOREIGN KEY (tailscale_device_id) REFERENCES tailscale_devices(id) ON DELETE CASCADE,
+                FOREIGN KEY (local_device_mac) REFERENCES devices(mac) ON DELETE CASCADE,
+                UNIQUE(tailscale_device_id, local_device_mac)
+            )
+        """)
+
         # Indexes for faster lookups
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_device_scan_history_mac ON device_scan_history(mac)
@@ -91,6 +159,14 @@ def init_database():
 
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_device_links_tailscale ON device_links(tailscale_device_id)
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_device_links_local ON device_links(local_device_mac)
         """)
 
         conn.commit()
@@ -257,6 +333,7 @@ def get_all_known_devices() -> List[Dict]:
                 d.mac,
                 d.name,
                 d.vendor,
+                d.tags,
                 d.last_ip as ip,
                 d.last_hostname as hostname,
                 d.first_seen,
@@ -284,6 +361,8 @@ def get_all_known_devices() -> List[Dict]:
                 device['ports'] = ", ".join(ports_list)
             else:
                 device['ports'] = ""
+            # Parse tags JSON
+            device['tags'] = json.loads(device['tags']) if device.get('tags') else []
             devices.append(device)
 
         return devices
@@ -306,6 +385,7 @@ def get_device_by_mac(mac: str) -> Optional[Dict]:
                 d.name,
                 d.description,
                 d.vendor,
+                d.tags,
                 d.last_ip as ip,
                 d.last_hostname as hostname,
                 d.first_seen,
@@ -316,7 +396,10 @@ def get_device_by_mac(mac: str) -> Optional[Dict]:
 
         row = cursor.fetchone()
         if row:
-            return dict(row)
+            device = dict(row)
+            # Parse tags JSON
+            device['tags'] = json.loads(device['tags']) if device.get('tags') else []
+            return device
         return None
 
 
@@ -398,6 +481,189 @@ def update_device_description(mac: str, description: str) -> bool:
         )
         conn.commit()
         return cursor.rowcount > 0
+
+
+def update_device_ports(mac: str, open_ports: List[Dict]) -> bool:
+    """
+    Update the latest scan history entry with new port information.
+
+    Args:
+        mac: MAC address
+        open_ports: List of open port dictionaries
+
+    Returns:
+        True if successful
+    """
+    with get_db() as conn:
+        # Get the latest scan history entry for this device
+        cursor = conn.execute("""
+            SELECT id FROM device_scan_history
+            WHERE mac = ?
+            ORDER BY scan_date DESC
+            LIMIT 1
+        """, (mac,))
+
+        row = cursor.fetchone()
+        if row:
+            # Update the existing entry
+            ports_json = json.dumps(open_ports)
+            conn.execute("""
+                UPDATE device_scan_history
+                SET ports = ?, scan_date = CURRENT_TIMESTAMP
+                WHERE id = ?
+            """, (ports_json, row['id']))
+            conn.commit()
+            return True
+        return False
+
+
+def update_device_tags(mac: str, tags: List[str]) -> bool:
+    """
+    Update device tags.
+
+    Args:
+        mac: MAC address
+        tags: List of tag strings
+
+    Returns:
+        True if successful
+    """
+    with get_db() as conn:
+        tags_json = json.dumps(tags)
+        cursor = conn.execute(
+            "UPDATE devices SET tags = ? WHERE mac = ?",
+            (tags_json, mac)
+        )
+        conn.commit()
+        return cursor.rowcount > 0
+
+
+def get_device_tags(mac: str) -> List[str]:
+    """
+    Get tags for a device.
+
+    Args:
+        mac: MAC address
+
+    Returns:
+        List of tag strings
+    """
+    with get_db() as conn:
+        cursor = conn.execute(
+            "SELECT tags FROM devices WHERE mac = ?",
+            (mac,)
+        )
+        row = cursor.fetchone()
+        if row and row['tags']:
+            return json.loads(row['tags'])
+        return []
+
+
+def get_available_tags() -> List[str]:
+    """
+    Get list of available tags from settings.
+
+    Returns:
+        List of available tag strings
+    """
+    with get_db() as conn:
+        cursor = conn.execute(
+            "SELECT value FROM settings WHERE key = 'available_tags'"
+        )
+        row = cursor.fetchone()
+        if row:
+            return json.loads(row['value'])
+        return []
+
+
+def update_available_tags(tags: List[str]) -> bool:
+    """
+    Update the list of available tags.
+
+    Args:
+        tags: List of tag strings
+
+    Returns:
+        True if successful
+    """
+    with get_db() as conn:
+        tags_json = json.dumps(tags)
+        cursor = conn.execute("""
+            UPDATE settings
+            SET value = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE key = 'available_tags'
+        """, (tags_json,))
+
+        if cursor.rowcount == 0:
+            # Insert if doesn't exist
+            conn.execute("""
+                INSERT INTO settings (key, value) VALUES ('available_tags', ?)
+            """, (tags_json,))
+
+        conn.commit()
+        return True
+
+
+def get_setting(key: str, default: str = None) -> Optional[str]:
+    """
+    Get a setting value by key.
+
+    Args:
+        key: Setting key
+        default: Default value if not found
+
+    Returns:
+        Setting value or default
+    """
+    with get_db() as conn:
+        cursor = conn.execute(
+            "SELECT value FROM settings WHERE key = ?",
+            (key,)
+        )
+        row = cursor.fetchone()
+        if row:
+            return row['value']
+        return default
+
+
+def set_setting(key: str, value: str) -> bool:
+    """
+    Set a setting value.
+
+    Args:
+        key: Setting key
+        value: Setting value
+
+    Returns:
+        True if successful
+    """
+    with get_db() as conn:
+        cursor = conn.execute("""
+            UPDATE settings
+            SET value = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE key = ?
+        """, (value, key))
+
+        if cursor.rowcount == 0:
+            # Insert if doesn't exist
+            conn.execute("""
+                INSERT INTO settings (key, value) VALUES (?, ?)
+            """, (key, value))
+
+        conn.commit()
+        return True
+
+
+def get_all_settings() -> Dict[str, str]:
+    """
+    Get all settings as a dictionary.
+
+    Returns:
+        Dictionary of setting key-value pairs
+    """
+    with get_db() as conn:
+        cursor = conn.execute("SELECT key, value FROM settings")
+        return {row['key']: row['value'] for row in cursor.fetchall()}
 
 
 ## Authentication Functions ##
@@ -591,6 +857,206 @@ def get_or_create_oidc_user(oidc_sub: str, username: str, email: str = None) -> 
                 'is_admin': True,
                 'auth_provider': 'oidc'
             }
+
+
+## Tailscale Functions ##
+
+def save_tailscale_devices(devices_data: List[Dict]) -> int:
+    """
+    Save Tailscale devices to the database.
+
+    Args:
+        devices_data: List of device dictionaries from Tailscale API
+
+    Returns:
+        Number of devices saved
+    """
+    with get_db() as conn:
+        count = 0
+        for device in devices_data:
+            # Extract device information
+            device_id = device.get('id', '')
+            name = device.get('name', '')
+            hostname = device.get('hostname', '')
+            addresses = json.dumps(device.get('addresses', []))
+            os = device.get('os', '')
+            tags = json.dumps(device.get('tags', []))
+            created = device.get('created', '')
+            last_seen = device.get('lastSeen', '')
+            authorized = device.get('authorized', False)
+            user = device.get('user', '')
+            machine_key = device.get('machineKey', '')
+            node_key = device.get('nodeKey', '')
+            open_ports = json.dumps(device.get('open_ports', []))
+            raw_data = json.dumps(device)
+
+            # Insert or update device
+            conn.execute("""
+                INSERT OR REPLACE INTO tailscale_devices
+                (id, name, hostname, addresses, os, tags, created, last_seen,
+                 authorized, user, machine_key, node_key, raw_data, open_ports, last_synced)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            """, (device_id, name, hostname, addresses, os, tags, created, last_seen,
+                  authorized, user, machine_key, node_key, raw_data, open_ports))
+            count += 1
+
+        conn.commit()
+        return count
+
+
+def get_all_tailscale_devices() -> List[Dict]:
+    """
+    Get all Tailscale devices from the database.
+
+    Returns:
+        List of device dictionaries
+    """
+    with get_db() as conn:
+        cursor = conn.execute("""
+            SELECT
+                id, name, hostname, addresses, os, tags, created, last_seen,
+                authorized, user, open_ports, last_synced
+            FROM tailscale_devices
+            ORDER BY last_seen DESC
+        """)
+
+        devices = []
+        for row in cursor.fetchall():
+            device = dict(row)
+            # Parse JSON fields
+            device['addresses'] = json.loads(device['addresses']) if device['addresses'] else []
+            device['tags'] = json.loads(device['tags']) if device['tags'] else []
+            device['open_ports'] = json.loads(device['open_ports']) if device['open_ports'] else []
+            devices.append(device)
+
+        return devices
+
+
+def get_tailscale_device_by_id(device_id: str) -> Optional[Dict]:
+    """
+    Get a Tailscale device by ID.
+
+    Args:
+        device_id: Tailscale device ID
+
+    Returns:
+        Device dictionary or None
+    """
+    with get_db() as conn:
+        cursor = conn.execute("""
+            SELECT
+                id, name, hostname, addresses, os, tags, created, last_seen,
+                authorized, user, machine_key, node_key, raw_data, open_ports, last_synced
+            FROM tailscale_devices
+            WHERE id = ?
+        """, (device_id,))
+
+        row = cursor.fetchone()
+        if row:
+            device = dict(row)
+            # Parse JSON fields
+            device['addresses'] = json.loads(device['addresses']) if device['addresses'] else []
+            device['tags'] = json.loads(device['tags']) if device['tags'] else []
+            device['raw_data'] = json.loads(device['raw_data']) if device['raw_data'] else {}
+            device['open_ports'] = json.loads(device['open_ports']) if device['open_ports'] else []
+            return device
+        return None
+
+
+def link_devices(tailscale_device_id: str, local_device_mac: str, notes: str = '') -> bool:
+    """
+    Link a Tailscale device to a local network device.
+
+    Args:
+        tailscale_device_id: Tailscale device ID
+        local_device_mac: Local device MAC address
+        notes: Optional notes about the link
+
+    Returns:
+        True if successful
+    """
+    with get_db() as conn:
+        try:
+            conn.execute("""
+                INSERT OR REPLACE INTO device_links
+                (tailscale_device_id, local_device_mac, notes, created_at)
+                VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+            """, (tailscale_device_id, local_device_mac, notes))
+            conn.commit()
+            return True
+        except Exception as e:
+            print(f"Error linking devices: {e}")
+            return False
+
+
+def unlink_devices(tailscale_device_id: str, local_device_mac: str) -> bool:
+    """
+    Unlink a Tailscale device from a local network device.
+
+    Args:
+        tailscale_device_id: Tailscale device ID
+        local_device_mac: Local device MAC address
+
+    Returns:
+        True if successful
+    """
+    with get_db() as conn:
+        cursor = conn.execute("""
+            DELETE FROM device_links
+            WHERE tailscale_device_id = ? AND local_device_mac = ?
+        """, (tailscale_device_id, local_device_mac))
+        conn.commit()
+        return cursor.rowcount > 0
+
+
+def get_linked_local_device(tailscale_device_id: str) -> Optional[Dict]:
+    """
+    Get the local device linked to a Tailscale device.
+
+    Args:
+        tailscale_device_id: Tailscale device ID
+
+    Returns:
+        Local device dictionary or None
+    """
+    with get_db() as conn:
+        cursor = conn.execute("""
+            SELECT d.*, dl.notes, dl.created_at as link_created
+            FROM device_links dl
+            JOIN devices d ON dl.local_device_mac = d.mac
+            WHERE dl.tailscale_device_id = ?
+        """, (tailscale_device_id,))
+
+        row = cursor.fetchone()
+        return dict(row) if row else None
+
+
+def get_linked_tailscale_device(local_device_mac: str) -> Optional[Dict]:
+    """
+    Get the Tailscale device linked to a local device.
+
+    Args:
+        local_device_mac: Local device MAC address
+
+    Returns:
+        Tailscale device dictionary or None
+    """
+    with get_db() as conn:
+        cursor = conn.execute("""
+            SELECT td.*, dl.notes, dl.created_at as link_created
+            FROM device_links dl
+            JOIN tailscale_devices td ON dl.tailscale_device_id = td.id
+            WHERE dl.local_device_mac = ?
+        """, (local_device_mac,))
+
+        row = cursor.fetchone()
+        if row:
+            device = dict(row)
+            device['addresses'] = json.loads(device['addresses']) if device['addresses'] else []
+            device['tags'] = json.loads(device['tags']) if device['tags'] else []
+            device['open_ports'] = json.loads(device['open_ports']) if device['open_ports'] else []
+            return device
+        return None
 
 
 # Initialize database on module import

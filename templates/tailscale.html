@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tailscale Devices - ARPhaus Scanner</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        // Apply theme immediately to prevent flash
+        (function() {
+            const savedTheme = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme', savedTheme);
+        })();
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        /* Light theme (default) */
+        :root {
+            --bg-primary: #f5f5f5;
+            --bg-secondary: #ffffff;
+            --bg-hover: #f9f9f9;
+            --text-primary: #1a1a1a;
+            --text-secondary: #6b7280;
+            --border-color: #e5e7eb;
+            --accent: #000000;
+            --accent-hover: #333333;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --error: #ef4444;
+            --port-bg: #f3f4f6;
+            --port-text: #374151;
+        }
+
+        /* Dark theme */
+        [data-theme="dark"] {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #121821;
+            --bg-hover: #1a1f2e;
+            --text-primary: #e4e6eb;
+            --text-secondary: #9ca3af;
+            --border-color: #1f2937;
+            --accent: #3b82f6;
+            --accent-hover: #60a5fa;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --error: #ef4444;
+            --port-bg: #1f2937;
+            --port-text: #9ca3af;
+        }
+
+        body {
+            font-family: 'IBM Plex Mono', monospace;
+            background: var(--bg-primary);
+            min-height: 100vh;
+            padding: 20px;
+            color: var(--text-primary);
+            transition: background 0.3s, color 0.3s;
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 10px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 5px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-secondary);
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s;
+        }
+
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .logo-title {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+        }
+
+        .title-text h1 {
+            color: var(--text-primary);
+            font-size: 24px;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        .title-text .subtitle {
+            color: var(--text-secondary);
+            font-size: 14px;
+            margin-top: 4px;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .theme-toggle {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            padding: 8px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.2s;
+        }
+
+        .theme-toggle:hover {
+            background: var(--bg-hover);
+        }
+
+        .logout-btn {
+            color: var(--text-primary);
+            text-decoration: none;
+            padding: 8px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            font-size: 14px;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .logout-btn:hover {
+            background: var(--bg-hover);
+        }
+
+        .nav-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+
+        .nav-tab {
+            color: var(--text-primary);
+            text-decoration: none;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid transparent;
+        }
+
+        .nav-tab:hover {
+            background: var(--bg-hover);
+        }
+
+        .nav-tab.active {
+            background: var(--bg-primary);
+            border-color: var(--border-color);
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background: var(--accent-hover);
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .status {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 20px;
+            border: 1px solid var(--border-color);
+            text-align: center;
+        }
+
+        .status.syncing {
+            border-left: 3px solid var(--warning);
+        }
+
+        .status.success {
+            border-left: 3px solid var(--success);
+        }
+
+        .status.error {
+            border-left: 3px solid var(--error);
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--border-color);
+            border-top: 2px solid var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .results {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 24px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
+
+        .results h2 {
+            color: var(--text-primary);
+            font-size: 20px;
+            font-weight: 600;
+            margin: 0 0 20px 0;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        thead {
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        th {
+            padding: 12px 16px;
+            text-align: left;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 0.5px;
+        }
+
+        tbody tr {
+            border-bottom: 1px solid var(--border-color);
+            transition: background 0.15s;
+            cursor: pointer;
+        }
+
+        tbody tr:hover {
+            background: var(--bg-hover);
+        }
+
+        tbody tr:last-child {
+            border-bottom: none;
+        }
+
+        td {
+            padding: 14px 16px;
+            color: var(--text-primary);
+            font-size: 14px;
+        }
+
+        .device-name {
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .device-address {
+            color: var(--text-secondary);
+            font-size: 13px;
+        }
+
+        .device-os {
+            color: var(--text-secondary);
+            font-style: italic;
+            font-size: 13px;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .status-authorized {
+            background: rgba(74, 222, 128, 0.2);
+            color: var(--success);
+        }
+
+        .status-unauthorized {
+            background: rgba(248, 113, 113, 0.2);
+            color: var(--error);
+        }
+
+        .linked-badge {
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--success);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        .linked-badge:hover {
+            background: var(--success);
+            color: white;
+        }
+
+        .no-results {
+            text-align: center;
+            padding: 40px;
+            color: var(--text-secondary);
+        }
+
+        .device-count {
+            color: var(--text-secondary);
+            font-size: 14px;
+            margin-bottom: 15px;
+        }
+
+        @media (max-width: 768px) {
+            body {
+                padding: 10px;
+            }
+
+            .header {
+                padding: 15px;
+            }
+
+            h1 {
+                font-size: 20px;
+            }
+
+            table {
+                display: block;
+                overflow-x: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-top">
+                <div class="logo-title">
+                    <a href="/" style="display: flex; align-items: center; text-decoration: none;">
+                        <img src="/static/logo.png" alt="ARPhaus Logo" class="logo">
+                    </a>
+                    <div class="title-text">
+                        <h1>Tailscale Devices</h1>
+                        <div class="subtitle">Logged in as: {{ username }}</div>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle dark/light mode">
+                        <span id="theme-icon">🌙</span>
+                    </button>
+                    <a href="/logout" class="logout-btn">
+                        <span>↗</span> Logout
+                    </a>
+                </div>
+            </div>
+
+            <div class="nav-tabs">
+                <a href="/" class="nav-tab">
+                    <span>🌐</span> Local Network
+                </a>
+                <a href="/tailscale" class="nav-tab active">
+                    Tailscale
+                </a>
+                <a href="/settings" class="nav-tab">
+                    <span>⚙</span> Settings
+                </a>
+            </div>
+
+            <div class="controls">
+                <button id="syncBtn" onclick="syncDevices()">Sync from Tailscale</button>
+            </div>
+        </div>
+
+        <div class="status" id="status" style="display: none;">
+            <span id="statusMessage"></span>
+        </div>
+
+        <div class="results">
+            <h2>Tailscale Devices</h2>
+            <div class="device-count" id="deviceCount">
+                {% if devices %}
+                    {{ devices|length }} device(s)
+                {% else %}
+                    No devices found. Click "Sync from Tailscale" to fetch devices.
+                {% endif %}
+            </div>
+
+            {% if devices %}
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Hostname</th>
+                            <th>Addresses</th>
+                            <th>OS</th>
+                            <th>Status</th>
+                            <th>Last Seen</th>
+                        </tr>
+                    </thead>
+                    <tbody id="deviceList">
+                        {% for device in devices %}
+                        <tr onclick="window.location.href='/tailscale/{{ device.id }}'">
+                            <td class="device-name">{{ device.name or 'Unknown' }}</td>
+                            <td>{{ device.hostname or 'N/A' }}</td>
+                            <td class="device-address">
+                                {% if device.addresses %}
+                                    {{ device.addresses[0] }}
+                                    {% if device.addresses|length > 1 %}
+                                        <span style="color: var(--text-secondary);">(+{{ device.addresses|length - 1 }} more)</span>
+                                    {% endif %}
+                                {% else %}
+                                    N/A
+                                {% endif %}
+                            </td>
+                            <td class="device-os">{{ device.os or 'Unknown' }}</td>
+                            <td>
+                                {% if device.authorized %}
+                                    <span class="status-badge status-authorized">Authorized</span>
+                                {% else %}
+                                    <span class="status-badge status-unauthorized">Unauthorized</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ device.last_seen or 'N/A' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <div class="no-results">
+                    <p>No Tailscale devices found.</p>
+                    <p style="margin-top: 10px; font-size: 14px;">Click "Sync from Tailscale" to fetch devices from your Tailscale account.</p>
+                    <p style="margin-top: 10px; font-size: 12px; color: var(--text-secondary);">
+                        Make sure TAILSCALE_API_KEY is set in your environment variables.
+                    </p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <script>
+        // Theme toggle functionality
+        function toggleTheme() {
+            const html = document.documentElement;
+            const currentTheme = html.getAttribute('data-theme');
+            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+
+            html.setAttribute('data-theme', newTheme);
+            localStorage.setItem('theme', newTheme);
+
+            // Update icon
+            document.getElementById('theme-icon').textContent = newTheme === 'dark' ? '☀' : '🌙';
+        }
+
+        // Update theme icon based on current theme
+        (function() {
+            const savedTheme = localStorage.getItem('theme') || 'light';
+            if (savedTheme === 'dark') {
+                document.getElementById('theme-icon').textContent = '☀';
+            }
+        })();
+
+        function showStatus(message, type = 'info') {
+            const status = document.getElementById('status');
+            const statusMessage = document.getElementById('statusMessage');
+
+            status.className = 'status ' + type;
+            status.style.display = 'block';
+
+            if (type === 'syncing') {
+                statusMessage.innerHTML = `<span class="spinner"></span>${message}`;
+            } else {
+                statusMessage.textContent = message;
+            }
+        }
+
+        function hideStatus() {
+            const status = document.getElementById('status');
+            setTimeout(() => {
+                status.style.display = 'none';
+            }, 3000);
+        }
+
+        async function syncDevices() {
+            const btn = document.getElementById('syncBtn');
+            btn.disabled = true;
+            btn.textContent = 'Syncing...';
+            showStatus('Syncing devices from Tailscale...', 'syncing');
+
+            try {
+                const response = await fetch('/api/tailscale/sync', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showStatus(`Successfully synced ${data.count} devices!`, 'success');
+                    setTimeout(() => {
+                        location.reload();
+                    }, 1500);
+                } else {
+                    showStatus('Error: ' + data.error, 'error');
+                    hideStatus();
+                }
+            } catch (error) {
+                showStatus('Error: ' + error, 'error');
+                hideStatus();
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Sync from Tailscale';
+            }
+        }
+    </script>
+</body>
+</html>
