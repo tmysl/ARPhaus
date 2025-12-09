@@ -1,4 +1,11 @@
 """Flask web application for network scanner."""
+import os
+from threading import Thread
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
+
 from flask import Flask, render_template, jsonify, request, redirect, url_for, flash, session
 from flask_socketio import SocketIO, emit
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
@@ -7,10 +14,15 @@ from scanner import scan_network_progressive, get_local_network, scan_port_range
 from database import (save_scan, get_scan_history, get_scan_devices, get_all_known_devices,
                       verify_user, get_user_by_id, create_user, user_exists,
                       get_device_by_mac, get_device_scan_history,
-                      update_device_name, update_device_description,
-                      get_or_create_oidc_user)
-import os
-from threading import Thread
+                      update_device_name, update_device_description, update_device_ports,
+                      update_device_tags, get_device_tags,
+                      get_available_tags, update_available_tags,
+                      get_or_create_oidc_user,
+                      get_all_tailscale_devices, get_tailscale_device_by_id,
+                      link_devices, unlink_devices, get_linked_local_device,
+                      get_linked_tailscale_device,
+                      get_setting, set_setting, get_all_settings)
+from tailscale_api import sync_devices_from_api
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'scanner-secret-key-change-in-production')
@@ -19,12 +31,21 @@ app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'scanner-secret-key-chan
 from werkzeug.middleware.proxy_fix import ProxyFix
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
+# Helper function to get config value from env or database
+def get_config_value(key: str, default: str = '') -> str:
+    """Get configuration value from environment variable or database, with env taking precedence."""
+    env_value = os.environ.get(key)
+    if env_value:
+        return env_value
+    return get_setting(key, default)
+
 # Set preferred URL scheme for HTTPS behind reverse proxy
-app.config['PREFERRED_URL_SCHEME'] = os.environ.get('PREFERRED_URL_SCHEME', 'http')
+app.config['PREFERRED_URL_SCHEME'] = get_config_value('PREFERRED_URL_SCHEME', 'http')
 
 # Optional: Set server name for proper URL generation
-if os.environ.get('SERVER_NAME'):
-    app.config['SERVER_NAME'] = os.environ.get('SERVER_NAME')
+server_name = get_config_value('SERVER_NAME')
+if server_name:
+    app.config['SERVER_NAME'] = server_name
 
 socketio = SocketIO(app, cors_allowed_origins="*")
 
@@ -35,14 +56,14 @@ login_manager.login_view = 'login'
 
 # OIDC Configuration
 oauth = OAuth(app)
-oidc_enabled = os.environ.get('OIDC_ENABLED', 'false').lower() == 'true'
+oidc_enabled = get_config_value('OIDC_ENABLED', 'false').lower() == 'true'
 
 if oidc_enabled:
     oidc = oauth.register(
         name='oidc',
-        client_id=os.environ.get('OIDC_CLIENT_ID'),
-        client_secret=os.environ.get('OIDC_CLIENT_SECRET'),
-        server_metadata_url=os.environ.get('OIDC_DISCOVERY_URL'),
+        client_id=get_config_value('OIDC_CLIENT_ID'),
+        client_secret=get_config_value('OIDC_CLIENT_SECRET'),
+        server_metadata_url=get_config_value('OIDC_DISCOVERY_URL'),
         client_kwargs={
             'scope': 'openid email profile'
         }
@@ -292,10 +313,18 @@ def device_detail(mac):
     if history and len(history) > 0:
         latest_ports = history[0].get('open_ports', [])
 
+    # Get linked Tailscale device if any
+    linked_tailscale = get_linked_tailscale_device(mac)
+
+    # Get available tags
+    available_tags = get_available_tags()
+
     return render_template('device_detail.html',
                          device=device,
                          history=history,
                          latest_ports=latest_ports,
+                         linked_tailscale=linked_tailscale,
+                         available_tags=available_tags,
                          username=current_user.username)
 
 
@@ -369,10 +398,317 @@ def api_scan_device_ports(mac):
         ip = device['ip']
         open_ports = scan_port_range(ip, port_range)
 
+        # Save the port information to the database
+        update_device_ports(mac, open_ports)
+
         return jsonify({
             'success': True,
             'open_ports': open_ports,
             'scanned_range': port_range
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@app.route('/api/device/<mac>/tags', methods=['POST'])
+@login_required
+def api_update_device_tags(mac):
+    """Update device tags."""
+    try:
+        data = request.get_json()
+        tags = data.get('tags', [])
+
+        if not isinstance(tags, list):
+            return jsonify({
+                'success': False,
+                'error': 'Tags must be a list'
+            }), 400
+
+        success = update_device_tags(mac, tags)
+        return jsonify({
+            'success': success,
+            'tags': tags
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+## Settings Routes ##
+
+@app.route('/settings')
+@login_required
+def settings():
+    """Settings page."""
+    available_tags = get_available_tags()
+
+    # Get all database settings
+    db_settings = get_all_settings()
+
+    # Define all configuration options with their current values and sources
+    config_options = {
+        'tailscale': {
+            'TAILSCALE_API_KEY': {
+                'value': os.environ.get('TAILSCALE_API_KEY') or db_settings.get('TAILSCALE_API_KEY', ''),
+                'from_env': bool(os.environ.get('TAILSCALE_API_KEY')),
+                'label': 'Tailscale API Key',
+                'description': 'API key for accessing Tailscale devices',
+                'type': 'password'
+            },
+            'TAILSCALE_TAILNET': {
+                'value': os.environ.get('TAILSCALE_TAILNET') or db_settings.get('TAILSCALE_TAILNET', '-'),
+                'from_env': bool(os.environ.get('TAILSCALE_TAILNET')),
+                'label': 'Tailscale Tailnet',
+                'description': 'Your Tailscale tailnet (usually "-" for default)',
+                'type': 'text'
+            }
+        },
+        'oidc': {
+            'OIDC_ENABLED': {
+                'value': os.environ.get('OIDC_ENABLED') or db_settings.get('OIDC_ENABLED', 'false'),
+                'from_env': bool(os.environ.get('OIDC_ENABLED')),
+                'label': 'OIDC Enabled',
+                'description': 'Enable OpenID Connect authentication',
+                'type': 'select',
+                'options': ['true', 'false']
+            },
+            'OIDC_CLIENT_ID': {
+                'value': os.environ.get('OIDC_CLIENT_ID') or db_settings.get('OIDC_CLIENT_ID', ''),
+                'from_env': bool(os.environ.get('OIDC_CLIENT_ID')),
+                'label': 'OIDC Client ID',
+                'description': 'OpenID Connect client identifier',
+                'type': 'text'
+            },
+            'OIDC_CLIENT_SECRET': {
+                'value': os.environ.get('OIDC_CLIENT_SECRET') or db_settings.get('OIDC_CLIENT_SECRET', ''),
+                'from_env': bool(os.environ.get('OIDC_CLIENT_SECRET')),
+                'label': 'OIDC Client Secret',
+                'description': 'OpenID Connect client secret',
+                'type': 'password'
+            },
+            'OIDC_DISCOVERY_URL': {
+                'value': os.environ.get('OIDC_DISCOVERY_URL') or db_settings.get('OIDC_DISCOVERY_URL', ''),
+                'from_env': bool(os.environ.get('OIDC_DISCOVERY_URL')),
+                'label': 'OIDC Discovery URL',
+                'description': 'OpenID Connect discovery endpoint URL',
+                'type': 'text'
+            }
+        },
+        'server': {
+            'PREFERRED_URL_SCHEME': {
+                'value': os.environ.get('PREFERRED_URL_SCHEME') or db_settings.get('PREFERRED_URL_SCHEME', 'http'),
+                'from_env': bool(os.environ.get('PREFERRED_URL_SCHEME')),
+                'label': 'Preferred URL Scheme',
+                'description': 'URL scheme for reverse proxy (http or https)',
+                'type': 'select',
+                'options': ['http', 'https']
+            },
+            'SERVER_NAME': {
+                'value': os.environ.get('SERVER_NAME') or db_settings.get('SERVER_NAME', ''),
+                'from_env': bool(os.environ.get('SERVER_NAME')),
+                'label': 'Server Name',
+                'description': 'Public server hostname (e.g., arphaus.example.com)',
+                'type': 'text'
+            }
+        }
+    }
+
+    return render_template('settings.html',
+                         available_tags=available_tags,
+                         config_options=config_options,
+                         username=current_user.username)
+
+
+@app.route('/api/settings/tags', methods=['GET'])
+@login_required
+def api_get_available_tags():
+    """Get available tags."""
+    try:
+        tags = get_available_tags()
+        return jsonify({
+            'success': True,
+            'tags': tags
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@app.route('/api/settings/tags', methods=['POST'])
+@login_required
+def api_update_available_tags():
+    """Update available tags."""
+    try:
+        data = request.get_json()
+        tags = data.get('tags', [])
+
+        if not isinstance(tags, list):
+            return jsonify({
+                'success': False,
+                'error': 'Tags must be a list'
+            }), 400
+
+        # Remove empty tags and convert to lowercase
+        tags = [tag.strip().lower() for tag in tags if tag.strip()]
+
+        success = update_available_tags(tags)
+        return jsonify({
+            'success': success,
+            'tags': tags
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@app.route('/api/settings/config', methods=['POST'])
+@login_required
+def api_update_config():
+    """Update general configuration settings."""
+    try:
+        data = request.get_json()
+        key = data.get('key', '').strip()
+        value = data.get('value', '').strip()
+
+        if not key:
+            return jsonify({
+                'success': False,
+                'error': 'Configuration key is required'
+            }), 400
+
+        # Check if this setting is overridden by environment variable
+        if os.environ.get(key):
+            return jsonify({
+                'success': False,
+                'error': f'{key} is set via environment variable and cannot be changed here'
+            }), 400
+
+        # Save to database
+        success = set_setting(key, value)
+        return jsonify({
+            'success': success,
+            'key': key,
+            'value': value
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+## Tailscale Routes ##
+
+@app.route('/tailscale')
+@login_required
+def tailscale_devices():
+    """Tailscale devices page."""
+    devices = get_all_tailscale_devices()
+    return render_template('tailscale.html',
+                         devices=devices,
+                         username=current_user.username)
+
+
+@app.route('/tailscale/<device_id>')
+@login_required
+def tailscale_device_detail(device_id):
+    """Tailscale device detail page."""
+    device = get_tailscale_device_by_id(device_id)
+    if not device:
+        flash('Tailscale device not found', 'error')
+        return redirect(url_for('tailscale_devices'))
+
+    # Get linked local device if any
+    linked_device = get_linked_local_device(device_id)
+
+    # Get all local devices for the linking dropdown
+    all_local_devices = get_all_known_devices()
+
+    return render_template('tailscale_detail.html',
+                         device=device,
+                         linked_device=linked_device,
+                         all_local_devices=all_local_devices,
+                         username=current_user.username)
+
+
+@app.route('/api/tailscale/sync', methods=['POST'])
+@login_required
+def api_sync_tailscale():
+    """Sync Tailscale devices from API."""
+    try:
+        success, count = sync_devices_from_api()
+        if success:
+            return jsonify({
+                'success': True,
+                'count': count,
+                'message': f'Synced {count} devices from Tailscale'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'error': 'Failed to sync devices. Check API key configuration.'
+            }), 500
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@app.route('/api/tailscale/link', methods=['POST'])
+@login_required
+def api_link_devices():
+    """Link a Tailscale device to a local device."""
+    try:
+        data = request.get_json()
+        tailscale_device_id = data.get('tailscale_device_id')
+        local_device_mac = data.get('local_device_mac')
+        notes = data.get('notes', '')
+
+        if not tailscale_device_id or not local_device_mac:
+            return jsonify({
+                'success': False,
+                'error': 'Missing required fields'
+            }), 400
+
+        success = link_devices(tailscale_device_id, local_device_mac, notes)
+        return jsonify({
+            'success': success
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@app.route('/api/tailscale/unlink', methods=['POST'])
+@login_required
+def api_unlink_devices():
+    """Unlink a Tailscale device from a local device."""
+    try:
+        data = request.get_json()
+        tailscale_device_id = data.get('tailscale_device_id')
+        local_device_mac = data.get('local_device_mac')
+
+        if not tailscale_device_id or not local_device_mac:
+            return jsonify({
+                'success': False,
+                'error': 'Missing required fields'
+            }), 400
+
+        success = unlink_devices(tailscale_device_id, local_device_mac)
+        return jsonify({
+            'success': success
         })
     except Exception as e:
         return jsonify({

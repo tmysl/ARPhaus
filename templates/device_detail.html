@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Device Details - {{ device.name }} - Arphaus Scanner</title>
+    <title>Device Details - {{ device.name }} - ARPhaus Scanner</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -332,6 +332,41 @@
             box-shadow: 0 4px 8px rgba(91, 124, 153, 0.3);
         }
 
+        .tag {
+            display: inline-block;
+            padding: 6px 12px;
+            background: rgba(91, 124, 153, 0.2);
+            color: var(--accent-blue-light);
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .tag-option {
+            padding: 8px 16px;
+            background: var(--bg-dark);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: 'IBM Plex Mono', monospace;
+        }
+
+        .tag-option:hover {
+            background: var(--bg-card-hover);
+            border-color: var(--accent-blue);
+            color: var(--accent-blue-light);
+        }
+
+        .tag-option.active {
+            background: var(--accent-blue);
+            color: white;
+            border-color: var(--accent-blue);
+        }
+
         @media (max-width: 768px) {
             .container {
                 padding: 10px;
@@ -474,8 +509,16 @@
     <div class="container">
         <header>
             <div class="header-left">
-                <img src="/static/logo.png" alt="Arphaus Logo" class="logo">
-                <h1>Device Details</h1>
+                <a href="/" style="display: flex; align-items: center; text-decoration: none;">
+                    <img src="/static/logo.png" alt="ARPhaus Logo" class="logo" style="cursor: pointer;">
+                </a>
+                <div>
+                    <h1>Device Details</h1>
+                    <div style="display: flex; gap: 10px; margin-top: 10px;">
+                        <a href="/" style="color: var(--accent-blue); text-decoration: none; padding: 6px 12px; border: 1px solid var(--accent-blue); border-radius: 6px; font-size: 12px;">Local Network</a>
+                        <a href="/tailscale" style="color: var(--accent-blue); text-decoration: none; padding: 6px 12px; border: 1px solid var(--accent-blue); border-radius: 6px; font-size: 12px;">Tailscale</a>
+                    </div>
+                </div>
             </div>
             <a href="/" class="back-link">← Back to Scanner</a>
         </header>
@@ -505,6 +548,36 @@
                     <span class="info-label">Last Seen</span>
                     <span class="info-value">{{ device.last_seen }}</span>
                 </div>
+                {% if linked_tailscale %}
+                <div class="info-item">
+                    <span class="info-label">Tailscale Device</span>
+                    <span class="info-value">
+                        <a href="/tailscale/{{ linked_tailscale.id }}" style="color: var(--accent-blue-light); text-decoration: none;">
+                            {{ linked_tailscale.name or linked_tailscale.hostname }}
+                        </a>
+                    </span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Tailscale OS</span>
+                    <span class="info-value">{{ linked_tailscale.os or 'Unknown' }}</span>
+                </div>
+                {% if linked_tailscale.addresses %}
+                <div class="info-item">
+                    <span class="info-label">Tailscale IPs</span>
+                    <span class="info-value" style="font-size: 12px;">{{ linked_tailscale.addresses|join(', ') }}</span>
+                </div>
+                {% endif %}
+                {% if linked_tailscale.open_ports %}
+                <div class="info-item">
+                    <span class="info-label">Tailscale Ports</span>
+                    <span class="info-value" style="font-size: 12px;">
+                        {% for port_info in linked_tailscale.open_ports %}
+                            {{ port_info.port }}/{{ port_info.service }}{% if not loop.last %}, {% endif %}
+                        {% endfor %}
+                    </span>
+                </div>
+                {% endif %}
+                {% endif %}
             </div>
         </div>
 
@@ -541,6 +614,26 @@
             <div class="section-title">Description</div>
             <textarea id="description-field" placeholder="Add a description for this device...">{{ device.description or '' }}</textarea>
             <button class="btn" onclick="saveDescription()">Save Description</button>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Function Tags</div>
+            <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 15px;">
+                Tag this device by its function to help organize your network.
+            </p>
+            <div id="tag-container" style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 15px;">
+                <!-- Tags will be rendered here -->
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--border-color);">
+                {% for tag in available_tags %}
+                <button class="tag-option" onclick="toggleTag('{{ tag }}')">{{ tag|title }}</button>
+                {% endfor %}
+            </div>
+            <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--border-color);">
+                <a href="/settings" style="color: var(--accent-blue); text-decoration: none; font-size: 13px;">
+                    → Manage available tags in Settings
+                </a>
+            </div>
         </div>
 
         <div class="section">
@@ -811,6 +904,61 @@
                 saveName();
             }
         });
+
+        // Tag management
+        let deviceTags = {{ device.tags | tojson }};
+
+        function renderTags() {
+            const container = document.getElementById('tag-container');
+            if (deviceTags.length === 0) {
+                container.innerHTML = '<p style="color: var(--text-secondary); font-size: 13px;">No tags yet. Click buttons below to add tags.</p>';
+            } else {
+                container.innerHTML = deviceTags.map(tag =>
+                    `<span class="tag">${tag}</span>`
+                ).join('');
+            }
+
+            // Update button states
+            document.querySelectorAll('.tag-option').forEach(btn => {
+                const tag = btn.textContent.toLowerCase();
+                if (deviceTags.includes(tag)) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+        }
+
+        async function toggleTag(tag) {
+            const index = deviceTags.indexOf(tag);
+            if (index > -1) {
+                deviceTags.splice(index, 1);
+            } else {
+                deviceTags.push(tag);
+            }
+
+            try {
+                const response = await fetch(`/api/device/${deviceMac}/tags`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ tags: deviceTags })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    renderTags();
+                } else {
+                    alert('Failed to update tags: ' + data.error);
+                }
+            } catch (error) {
+                alert('Error updating tags: ' + error);
+            }
+        }
+
+        // Initialize tags on page load
+        renderTags();
     </script>
 </body>
 </html>

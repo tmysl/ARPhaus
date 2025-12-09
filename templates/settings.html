@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings - ARPhaus Scanner</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-dark: #0a0e17;
+            --bg-card: #121821;
+            --bg-card-hover: #1a1f2e;
+            --accent-blue: #5b7c99;
+            --accent-blue-light: #6d91b3;
+            --accent-blue-dark: #4a6580;
+            --text-primary: #e4e6eb;
+            --text-secondary: #a0a4b8;
+            --border-color: #1f2937;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --error: #f87171;
+        }
+
+        body {
+            font-family: 'IBM Plex Mono', monospace;
+            background: var(--bg-dark);
+            background-image:
+                radial-gradient(at 20% 20%, rgba(91, 124, 153, 0.05) 0px, transparent 50%),
+                radial-gradient(at 80% 80%, rgba(91, 124, 153, 0.05) 0px, transparent 50%);
+            min-height: 100vh;
+            color: var(--text-primary);
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: var(--bg-card);
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 20px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .logo-title {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .logo {
+            width: 48px;
+            height: 48px;
+        }
+
+        h1 {
+            color: var(--text-primary);
+            font-size: 28px;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        .subtitle {
+            color: var(--text-secondary);
+            font-size: 14px;
+            margin-top: 5px;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+
+        .nav-link {
+            color: var(--accent-blue);
+            text-decoration: none;
+            padding: 8px 16px;
+            border: 1px solid var(--accent-blue);
+            border-radius: 6px;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+
+        .nav-link:hover {
+            background: var(--accent-blue);
+            color: white;
+        }
+
+        .nav-link.active {
+            background: var(--accent-blue);
+            color: white;
+        }
+
+        .section {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 20px;
+        }
+
+        .section-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: var(--text-primary);
+        }
+
+        .section-description {
+            color: var(--text-secondary);
+            font-size: 13px;
+            margin-bottom: 25px;
+            line-height: 1.6;
+        }
+
+        .config-item {
+            margin-bottom: 25px;
+            padding-bottom: 25px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .config-item:last-child {
+            margin-bottom: 0;
+            padding-bottom: 0;
+            border-bottom: none;
+        }
+
+        .config-label {
+            display: block;
+            color: var(--text-primary);
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .config-label .env-badge {
+            color: var(--warning);
+            font-size: 11px;
+            font-weight: normal;
+            margin-left: 8px;
+        }
+
+        .config-description {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: 10px;
+        }
+
+        .tag-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .tag-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            background: rgba(91, 124, 153, 0.2);
+            color: var(--accent-blue-light);
+            border-radius: 6px;
+            font-size: 13px;
+        }
+
+        .tag-remove {
+            background: none;
+            border: none;
+            color: var(--error);
+            cursor: pointer;
+            font-size: 16px;
+            padding: 0;
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            transition: all 0.2s;
+        }
+
+        .tag-remove:hover {
+            background: var(--error);
+            color: white;
+        }
+
+        .add-tag-form {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        input[type="text"],
+        input[type="password"],
+        select {
+            width: 100%;
+            padding: 12px;
+            background: var(--bg-dark);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+
+        input[type="text"]:focus,
+        input[type="password"]:focus,
+        select:focus {
+            outline: none;
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 3px rgba(91, 124, 153, 0.1);
+        }
+
+        input[type="text"]:disabled,
+        input[type="password"]:disabled,
+        select:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            background: var(--bg-card);
+        }
+
+        input::placeholder {
+            color: var(--text-secondary);
+        }
+
+        select {
+            cursor: pointer;
+        }
+
+        select:disabled {
+            cursor: not-allowed;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            background: var(--accent-blue);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: 'IBM Plex Mono', monospace;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-top: 10px;
+        }
+
+        .btn:hover {
+            background: var(--accent-blue-light);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(91, 124, 153, 0.3);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .message {
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .message.success {
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid var(--success);
+            color: var(--success);
+        }
+
+        .message.error {
+            background: rgba(248, 113, 113, 0.1);
+            border: 1px solid var(--error);
+            color: var(--error);
+        }
+
+        @media (max-width: 768px) {
+            body {
+                padding: 10px;
+            }
+
+            .header {
+                padding: 15px;
+            }
+
+            h1 {
+                font-size: 20px;
+            }
+
+            .nav-links {
+                width: 100%;
+            }
+
+            .nav-link {
+                text-align: center;
+                flex: 1;
+            }
+
+            .add-tag-form {
+                flex-direction: column;
+            }
+
+            .section {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo-title">
+                <a href="/" style="display: flex; align-items: center; text-decoration: none;">
+                    <img src="/static/logo.png" alt="ARPhaus Logo" class="logo" style="cursor: pointer;">
+                </a>
+                <div>
+                    <h1>Settings</h1>
+                    <div class="subtitle">
+                        Logged in as: {{ username }} • <a href="/logout" style="color: var(--accent-blue); text-decoration: none;">Logout</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="nav-links">
+                <a href="/" class="nav-link">Local Network</a>
+                <a href="/tailscale" class="nav-link">Tailscale</a>
+                <a href="/settings" class="nav-link active">Settings</a>
+            </div>
+        </div>
+
+        <div id="message" class="message"></div>
+
+        <!-- Tailscale Configuration -->
+        <div class="section">
+            <div class="section-title">Tailscale Configuration</div>
+            <div class="section-description">
+                Configure Tailscale API integration for syncing devices from your Tailscale account.
+                {% if config_options.tailscale.TAILSCALE_API_KEY.from_env or config_options.tailscale.TAILSCALE_TAILNET.from_env %}
+                <br><strong>Note:</strong> Values set via environment variables are read-only and displayed for reference only.
+                {% endif %}
+            </div>
+
+            {% for key, config in config_options.tailscale.items() %}
+            <div class="config-item">
+                <label class="config-label">
+                    {{ config.label }}
+                    {% if config.from_env %}
+                    <span class="env-badge">(set via environment)</span>
+                    {% endif %}
+                </label>
+                <div class="config-description">
+                    {{ config.description }}
+                </div>
+                {% if config.type == 'password' %}
+                <input
+                    type="password"
+                    id="{{ key }}"
+                    value="{{ config.value if config.value else '' }}"
+                    {% if config.from_env %}disabled{% endif %}
+                    placeholder="{% if not config.from_env %}Enter {{ config.label|lower }}{% else %}Set via environment variable{% endif %}"
+                />
+                {% else %}
+                <input
+                    type="text"
+                    id="{{ key }}"
+                    value="{{ config.value if config.value else '' }}"
+                    {% if config.from_env %}disabled{% endif %}
+                    placeholder="{% if not config.from_env %}Enter {{ config.label|lower }}{% else %}Set via environment variable{% endif %}"
+                />
+                {% endif %}
+                {% if not config.from_env %}
+                <button class="btn" onclick="saveConfig('{{ key }}')">Save {{ config.label }}</button>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- OIDC Configuration -->
+        <div class="section">
+            <div class="section-title">OpenID Connect (OIDC) Authentication</div>
+            <div class="section-description">
+                Configure OpenID Connect authentication for single sign-on capabilities.
+                {% if config_options.oidc.OIDC_ENABLED.from_env or config_options.oidc.OIDC_CLIENT_ID.from_env or config_options.oidc.OIDC_CLIENT_SECRET.from_env or config_options.oidc.OIDC_DISCOVERY_URL.from_env %}
+                <br><strong>Note:</strong> Values set via environment variables are read-only and displayed for reference only.
+                {% endif %}
+            </div>
+
+            {% for key, config in config_options.oidc.items() %}
+            <div class="config-item">
+                <label class="config-label">
+                    {{ config.label }}
+                    {% if config.from_env %}
+                    <span class="env-badge">(set via environment)</span>
+                    {% endif %}
+                </label>
+                <div class="config-description">
+                    {{ config.description }}
+                </div>
+                {% if config.type == 'select' %}
+                <select
+                    id="{{ key }}"
+                    {% if config.from_env %}disabled{% endif %}
+                >
+                    {% for option in config.options %}
+                    <option value="{{ option }}" {% if config.value == option %}selected{% endif %}>{{ option }}</option>
+                    {% endfor %}
+                </select>
+                {% elif config.type == 'password' %}
+                <input
+                    type="password"
+                    id="{{ key }}"
+                    value="{{ config.value if config.value else '' }}"
+                    {% if config.from_env %}disabled{% endif %}
+                    placeholder="{% if not config.from_env %}Enter {{ config.label|lower }}{% else %}Set via environment variable{% endif %}"
+                />
+                {% else %}
+                <input
+                    type="text"
+                    id="{{ key }}"
+                    value="{{ config.value if config.value else '' }}"
+                    {% if config.from_env %}disabled{% endif %}
+                    placeholder="{% if not config.from_env %}Enter {{ config.label|lower }}{% else %}Set via environment variable{% endif %}"
+                />
+                {% endif %}
+                {% if not config.from_env %}
+                <button class="btn" onclick="saveConfig('{{ key }}')">Save {{ config.label }}</button>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Server Configuration -->
+        <div class="section">
+            <div class="section-title">Server Configuration</div>
+            <div class="section-description">
+                Configure server settings for running ARPhaus behind a reverse proxy.
+                {% if config_options.server.PREFERRED_URL_SCHEME.from_env or config_options.server.SERVER_NAME.from_env %}
+                <br><strong>Note:</strong> Values set via environment variables are read-only and displayed for reference only.
+                {% endif %}
+            </div>
+
+            {% for key, config in config_options.server.items() %}
+            <div class="config-item">
+                <label class="config-label">
+                    {{ config.label }}
+                    {% if config.from_env %}
+                    <span class="env-badge">(set via environment)</span>
+                    {% endif %}
+                </label>
+                <div class="config-description">
+                    {{ config.description }}
+                </div>
+                {% if config.type == 'select' %}
+                <select
+                    id="{{ key }}"
+                    {% if config.from_env %}disabled{% endif %}
+                >
+                    {% for option in config.options %}
+                    <option value="{{ option }}" {% if config.value == option %}selected{% endif %}>{{ option }}</option>
+                    {% endfor %}
+                </select>
+                {% else %}
+                <input
+                    type="text"
+                    id="{{ key }}"
+                    value="{{ config.value if config.value else '' }}"
+                    {% if config.from_env %}disabled{% endif %}
+                    placeholder="{% if not config.from_env %}Enter {{ config.label|lower }}{% else %}Set via environment variable{% endif %}"
+                />
+                {% endif %}
+                {% if not config.from_env %}
+                <button class="btn" onclick="saveConfig('{{ key }}')">Save {{ config.label }}</button>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Function Tags -->
+        <div class="section">
+            <div class="section-title">Manage Function Tags</div>
+            <div class="section-description">
+                Configure the available function tags that can be applied to devices. These tags help you organize and categorize your network devices. Tags are displayed in lowercase and will be available when editing device details.
+            </div>
+
+            <div id="tag-list" class="tag-list">
+                <!-- Tags will be rendered here -->
+            </div>
+
+            <div style="padding-top: 15px; border-top: 1px solid var(--border-color);">
+                <form class="add-tag-form" onsubmit="addTag(event)">
+                    <input
+                        type="text"
+                        id="new-tag-input"
+                        placeholder="Enter new tag name (e.g., router, phone, tablet)"
+                        maxlength="30"
+                    />
+                    <button type="submit" class="btn">Add Tag</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let availableTags = {{ available_tags | tojson }};
+
+        async function saveConfig(key) {
+            const input = document.getElementById(key);
+            const value = input.value.trim();
+
+            try {
+                const response = await fetch('/api/settings/config', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ key, value })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    showMessage(`${key} saved successfully`, 'success');
+                } else {
+                    showMessage('Failed to save: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showMessage('Error saving configuration: ' + error, 'error');
+            }
+        }
+
+        function renderTags() {
+            const container = document.getElementById('tag-list');
+            if (availableTags.length === 0) {
+                container.innerHTML = '<p style="color: var(--text-secondary); font-size: 13px;">No tags available. Add some tags below.</p>';
+            } else {
+                container.innerHTML = availableTags.map(tag =>
+                    `<div class="tag-item">
+                        <span>${tag}</span>
+                        <button class="tag-remove" onclick="removeTag('${tag}')" title="Remove tag">×</button>
+                    </div>`
+                ).join('');
+            }
+        }
+
+        function showMessage(text, type) {
+            const message = document.getElementById('message');
+            message.textContent = text;
+            message.className = `message ${type}`;
+            message.style.display = 'block';
+
+            setTimeout(() => {
+                message.style.display = 'none';
+            }, 3000);
+        }
+
+        async function saveTags() {
+            try {
+                const response = await fetch('/api/settings/tags', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ tags: availableTags })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    availableTags = data.tags;
+                    renderTags();
+                    return true;
+                } else {
+                    showMessage('Failed to save tags: ' + data.error, 'error');
+                    return false;
+                }
+            } catch (error) {
+                showMessage('Error saving tags: ' + error, 'error');
+                return false;
+            }
+        }
+
+        async function addTag(event) {
+            event.preventDefault();
+            const input = document.getElementById('new-tag-input');
+            const newTag = input.value.trim().toLowerCase();
+
+            if (!newTag) {
+                showMessage('Please enter a tag name', 'error');
+                return;
+            }
+
+            if (availableTags.includes(newTag)) {
+                showMessage('Tag already exists', 'error');
+                return;
+            }
+
+            availableTags.push(newTag);
+            const success = await saveTags();
+
+            if (success) {
+                input.value = '';
+                showMessage('Tag added successfully', 'success');
+            }
+        }
+
+        async function removeTag(tag) {
+            if (!confirm(`Remove tag "${tag}"? This will not affect existing devices that use this tag.`)) {
+                return;
+            }
+
+            availableTags = availableTags.filter(t => t !== tag);
+            const success = await saveTags();
+
+            if (success) {
+                showMessage('Tag removed successfully', 'success');
+            }
+        }
+
+        // Initialize
+        renderTags();
+    </script>
+</body>
+</html>

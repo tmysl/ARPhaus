@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Arphaus Scanner</title>
+    <title>ARPhaus Scanner</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -302,6 +302,17 @@
 
         .port-link:active {
             transform: scale(0.95);
+        }
+
+        .tag-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            background: rgba(91, 124, 153, 0.2);
+            color: var(--accent-blue-light);
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 500;
+            margin-right: 4px;
         }
 
         .no-ports {
@@ -651,13 +662,20 @@
     <div class="container">
         <div class="header">
             <div class="logo-title">
-                <img src="/static/logo.png" alt="Arphaus Logo" class="logo">
+                <a href="/" style="display: flex; align-items: center; text-decoration: none;">
+                    <img src="/static/logo.png" alt="ARPhaus Logo" class="logo" style="cursor: pointer;">
+                </a>
                 <div>
-                    <h1>Arphaus Scanner</h1>
+                    <h1>ARPhaus Scanner</h1>
                     <div style="font-size: 12px; color: var(--text-secondary); margin-top: 5px;">
                         Logged in as: {{ username }} • <a href="/logout" style="color: var(--accent-blue); text-decoration: none;">Logout</a>
                     </div>
                 </div>
+            </div>
+            <div style="display: flex; gap: 10px; margin-top: 15px; flex-wrap: wrap;">
+                <a href="/" style="color: white; background: var(--accent-blue); text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 14px;">Local Network</a>
+                <a href="/tailscale" style="color: var(--accent-blue); text-decoration: none; padding: 8px 16px; border: 1px solid var(--accent-blue); border-radius: 6px; font-size: 14px; transition: all 0.2s;">Tailscale</a>
+                <a href="/settings" style="color: var(--accent-blue); text-decoration: none; padding: 8px 16px; border: 1px solid var(--accent-blue); border-radius: 6px; font-size: 14px; transition: all 0.2s;">Settings</a>
             </div>
             <div class="network-info" id="networkInfo">Loading network information...</div>
             <div class="controls">
@@ -688,6 +706,7 @@
                             <th onclick="sortTable('mac')" style="cursor: pointer;">MAC Address <span id="sort-mac"></span></th>
                             <th onclick="sortTable('vendor')" style="cursor: pointer;">Vendor <span id="sort-vendor"></span></th>
                             <th onclick="sortTable('name')" style="cursor: pointer;">Name <span id="sort-name"></span></th>
+                            <th>Tags</th>
                             <th>Open Ports</th>
                         </tr>
                     </thead>
@@ -981,11 +1000,22 @@
             const portsDisplay = createPortLinks(device.ip, device.ports || '');
             const displayName = device.name || device.hostname || device.ip;
 
+            // Format tags
+            let tagsDisplay = '';
+            if (device.tags && device.tags.length > 0) {
+                tagsDisplay = device.tags.map(tag =>
+                    `<span class="tag-badge">${tag}</span>`
+                ).join('');
+            } else {
+                tagsDisplay = '<span style="color: var(--text-secondary); font-size: 12px;">—</span>';
+            }
+
             row.innerHTML = `
                 <td class="ip">${device.ip || ''}</td>
                 <td class="mac">${device.mac || ''}</td>
                 <td class="vendor">${device.vendor || ''}</td>
                 <td class="hostname">${displayName || ''}</td>
+                <td onclick="event.stopPropagation()">${tagsDisplay}</td>
                 <td onclick="event.stopPropagation()">${portsDisplay}</td>
             `;
 
