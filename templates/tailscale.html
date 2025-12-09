@@ -7,6 +7,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        // Apply theme immediately to prevent flash
+        (function() {
+            const savedTheme = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme', savedTheme);
+        })();
+    </script>
     <style>
         * {
             margin: 0;
@@ -14,113 +21,178 @@
             box-sizing: border-box;
         }
 
+        /* Light theme (default) */
         :root {
-            --bg-dark: #0a0e17;
-            --bg-card: #121821;
-            --bg-card-hover: #1a1f2e;
-            --accent-blue: #5b7c99;
-            --accent-blue-light: #6d91b3;
-            --accent-blue-dark: #4a6580;
+            --bg-primary: #f5f5f5;
+            --bg-secondary: #ffffff;
+            --bg-hover: #f9f9f9;
+            --text-primary: #1a1a1a;
+            --text-secondary: #6b7280;
+            --border-color: #e5e7eb;
+            --accent: #000000;
+            --accent-hover: #333333;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --error: #ef4444;
+            --port-bg: #f3f4f6;
+            --port-text: #374151;
+        }
+
+        /* Dark theme */
+        [data-theme="dark"] {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #121821;
+            --bg-hover: #1a1f2e;
             --text-primary: #e4e6eb;
-            --text-secondary: #a0a4b8;
+            --text-secondary: #9ca3af;
             --border-color: #1f2937;
-            --success: #4ade80;
-            --warning: #fbbf24;
-            --error: #f87171;
+            --accent: #3b82f6;
+            --accent-hover: #60a5fa;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --error: #ef4444;
+            --port-bg: #1f2937;
+            --port-text: #9ca3af;
         }
 
         body {
             font-family: 'IBM Plex Mono', monospace;
-            background: var(--bg-dark);
-            background-image:
-                radial-gradient(at 20% 20%, rgba(91, 124, 153, 0.05) 0px, transparent 50%),
-                radial-gradient(at 80% 80%, rgba(91, 124, 153, 0.05) 0px, transparent 50%);
+            background: var(--bg-primary);
             min-height: 100vh;
             padding: 20px;
             color: var(--text-primary);
+            transition: background 0.3s, color 0.3s;
         }
 
+        /* Custom scrollbar */
         ::-webkit-scrollbar {
-            width: 12px;
+            width: 10px;
         }
 
         ::-webkit-scrollbar-track {
-            background: var(--bg-dark);
+            background: var(--bg-primary);
         }
 
         ::-webkit-scrollbar-thumb {
-            background: var(--accent-blue-dark);
-            border-radius: 6px;
+            background: var(--border-color);
+            border-radius: 5px;
         }
 
         ::-webkit-scrollbar-thumb:hover {
-            background: var(--accent-blue);
+            background: var(--text-secondary);
         }
 
         .container {
-            max-width: 1400px;
+            max-width: 1200px;
             margin: 0 auto;
         }
 
         .header {
-            background: var(--bg-card);
-            border-radius: 12px;
-            padding: 30px;
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 24px;
             margin-bottom: 20px;
             border: 1px solid var(--border-color);
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s;
+        }
+
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
         }
 
         .logo-title {
             display: flex;
             align-items: center;
-            gap: 15px;
-            margin-bottom: 15px;
+            gap: 12px;
         }
 
         .logo {
             width: 48px;
             height: 48px;
+            border-radius: 12px;
         }
 
-        h1 {
+        .title-text h1 {
             color: var(--text-primary);
-            font-size: 28px;
+            font-size: 24px;
             font-weight: 600;
             margin: 0;
         }
 
-        .subtitle {
+        .title-text .subtitle {
             color: var(--text-secondary);
             font-size: 14px;
-            margin-top: 5px;
+            margin-top: 4px;
         }
 
-        .nav-links {
+        .header-actions {
             display: flex;
-            gap: 15px;
-            margin-top: 15px;
-            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px;
         }
 
-        .nav-link {
-            color: var(--accent-blue);
+        .theme-toggle {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            padding: 8px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.2s;
+        }
+
+        .theme-toggle:hover {
+            background: var(--bg-hover);
+        }
+
+        .logout-btn {
+            color: var(--text-primary);
             text-decoration: none;
             padding: 8px 16px;
-            border: 1px solid var(--accent-blue);
-            border-radius: 6px;
-            transition: all 0.2s;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
             font-size: 14px;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
         }
 
-        .nav-link:hover {
-            background: var(--accent-blue);
-            color: white;
+        .logout-btn:hover {
+            background: var(--bg-hover);
         }
 
-        .nav-link.active {
-            background: var(--accent-blue);
-            color: white;
+        .nav-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+
+        .nav-tab {
+            color: var(--text-primary);
+            text-decoration: none;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid transparent;
+        }
+
+        .nav-tab:hover {
+            background: var(--bg-hover);
+        }
+
+        .nav-tab.active {
+            background: var(--bg-primary);
+            border-color: var(--border-color);
         }
 
         .controls {
@@ -131,70 +203,60 @@
         }
 
         button {
-            padding: 12px 30px;
-            background: var(--accent-blue);
+            padding: 10px 20px;
+            background: var(--accent);
             color: white;
             border: none;
             border-radius: 8px;
             font-size: 14px;
-            font-weight: 600;
+            font-weight: 500;
             cursor: pointer;
             transition: all 0.2s;
         }
 
         button:hover {
-            background: var(--accent-blue-light);
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(91, 124, 153, 0.3);
+            background: var(--accent-hover);
         }
 
         button:active {
-            transform: translateY(0);
+            transform: scale(0.98);
         }
 
         button:disabled {
             opacity: 0.5;
             cursor: not-allowed;
-            transform: none;
         }
 
         .status {
-            background: var(--bg-card);
+            background: var(--bg-secondary);
             border-radius: 12px;
-            padding: 20px;
+            padding: 16px;
             margin-bottom: 20px;
             border: 1px solid var(--border-color);
             text-align: center;
-            display: none;
         }
 
         .status.syncing {
-            border-left: 4px solid var(--warning);
-            background: rgba(251, 191, 36, 0.05);
-            display: block;
+            border-left: 3px solid var(--warning);
         }
 
         .status.success {
-            border-left: 4px solid var(--success);
-            background: rgba(74, 222, 128, 0.05);
-            display: block;
+            border-left: 3px solid var(--success);
         }
 
         .status.error {
-            border-left: 4px solid var(--error);
-            background: rgba(248, 113, 113, 0.05);
-            display: block;
+            border-left: 3px solid var(--error);
         }
 
         .spinner {
             display: inline-block;
-            width: 20px;
-            height: 20px;
-            border: 3px solid var(--border-color);
-            border-top: 3px solid var(--accent-blue);
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--border-color);
+            border-top: 2px solid var(--accent);
             border-radius: 50%;
-            animation: spin 1s linear infinite;
-            margin-right: 10px;
+            animation: spin 0.8s linear infinite;
+            margin-right: 8px;
             vertical-align: middle;
         }
 
@@ -204,17 +266,18 @@
         }
 
         .results {
-            background: var(--bg-card);
-            border-radius: 12px;
-            padding: 30px;
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 24px;
             border: 1px solid var(--border-color);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
         }
 
         .results h2 {
             color: var(--text-primary);
-            margin-bottom: 20px;
-            font-size: 22px;
+            font-size: 20px;
             font-weight: 600;
+            margin: 0 0 20px 0;
         }
 
         table {
@@ -223,28 +286,27 @@
         }
 
         thead {
-            background: rgba(91, 124, 153, 0.15);
-            border-bottom: 2px solid var(--accent-blue);
+            border-bottom: 1px solid var(--border-color);
         }
 
         th {
-            padding: 15px;
+            padding: 12px 16px;
             text-align: left;
             font-weight: 600;
-            color: var(--accent-blue-light);
+            color: var(--text-secondary);
             text-transform: uppercase;
-            font-size: 12px;
+            font-size: 11px;
             letter-spacing: 0.5px;
         }
 
         tbody tr {
             border-bottom: 1px solid var(--border-color);
-            transition: all 0.2s;
+            transition: background 0.15s;
             cursor: pointer;
         }
 
         tbody tr:hover {
-            background-color: var(--bg-card-hover);
+            background: var(--bg-hover);
         }
 
         tbody tr:last-child {
@@ -252,13 +314,14 @@
         }
 
         td {
-            padding: 15px;
+            padding: 14px 16px;
             color: var(--text-primary);
+            font-size: 14px;
         }
 
         .device-name {
             font-weight: 600;
-            color: var(--accent-blue-light);
+            color: var(--text-primary);
         }
 
         .device-address {
@@ -292,12 +355,19 @@
         }
 
         .linked-badge {
-            background: rgba(91, 124, 153, 0.2);
-            color: var(--accent-blue-light);
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--success);
             padding: 4px 8px;
             border-radius: 4px;
             font-size: 11px;
             font-weight: 600;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        .linked-badge:hover {
+            background: var(--success);
+            color: white;
         }
 
         .no-results {
@@ -335,22 +405,36 @@
 <body>
     <div class="container">
         <div class="header">
-            <div class="logo-title">
-                <a href="/" style="display: flex; align-items: center; text-decoration: none;">
-                    <img src="/static/logo.png" alt="ARPhaus Logo" class="logo" style="cursor: pointer;">
-                </a>
-                <div>
-                    <h1>Tailscale Devices</h1>
-                    <div class="subtitle">
-                        Logged in as: {{ username }} • <a href="/logout" style="color: var(--accent-blue); text-decoration: none;">Logout</a>
+            <div class="header-top">
+                <div class="logo-title">
+                    <a href="/" style="display: flex; align-items: center; text-decoration: none;">
+                        <img src="/static/logo.png" alt="ARPhaus Logo" class="logo">
+                    </a>
+                    <div class="title-text">
+                        <h1>Tailscale Devices</h1>
+                        <div class="subtitle">Logged in as: {{ username }}</div>
                     </div>
+                </div>
+                <div class="header-actions">
+                    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle dark/light mode">
+                        <span id="theme-icon">🌙</span>
+                    </button>
+                    <a href="/logout" class="logout-btn">
+                        <span>↗</span> Logout
+                    </a>
                 </div>
             </div>
 
-            <div class="nav-links">
-                <a href="/" class="nav-link">Local Network</a>
-                <a href="/tailscale" class="nav-link active">Tailscale</a>
-                <a href="/settings" class="nav-link">Settings</a>
+            <div class="nav-tabs">
+                <a href="/" class="nav-tab">
+                    <span>🌐</span> Local Network
+                </a>
+                <a href="/tailscale" class="nav-tab active">
+                    Tailscale
+                </a>
+                <a href="/settings" class="nav-tab">
+                    <span>⚙</span> Settings
+                </a>
             </div>
 
             <div class="controls">
@@ -358,7 +442,7 @@
             </div>
         </div>
 
-        <div class="status" id="status">
+        <div class="status" id="status" style="display: none;">
             <span id="statusMessage"></span>
         </div>
 
@@ -425,6 +509,27 @@
     </div>
 
     <script>
+        // Theme toggle functionality
+        function toggleTheme() {
+            const html = document.documentElement;
+            const currentTheme = html.getAttribute('data-theme');
+            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+
+            html.setAttribute('data-theme', newTheme);
+            localStorage.setItem('theme', newTheme);
+
+            // Update icon
+            document.getElementById('theme-icon').textContent = newTheme === 'dark' ? '☀' : '🌙';
+        }
+
+        // Update theme icon based on current theme
+        (function() {
+            const savedTheme = localStorage.getItem('theme') || 'light';
+            if (savedTheme === 'dark') {
+                document.getElementById('theme-icon').textContent = '☀';
+            }
+        })();
+
         function showStatus(message, type = 'info') {
             const status = document.getElementById('status');
             const statusMessage = document.getElementById('statusMessage');

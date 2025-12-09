@@ -7,6 +7,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        (function() {
+            const savedTheme = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme', savedTheme);
+        })();
+    </script>
     <style>
         * {
             margin: 0;
@@ -14,90 +20,211 @@
             box-sizing: border-box;
         }
 
+        /* Light theme (default) */
         :root {
-            --bg-dark: #0a0e17;
-            --bg-card: #121821;
-            --bg-card-hover: #1a1f2e;
-            --accent-blue: #5b7c99;
-            --accent-blue-light: #6d91b3;
-            --accent-blue-dark: #4a6580;
-            --text-primary: #e4e6eb;
-            --text-secondary: #a0a4b8;
-            --border-color: #1f2937;
+            --bg-primary: #f5f5f5;
+            --bg-secondary: #ffffff;
+            --bg-hover: #f9f9f9;
+            --text-primary: #1a1a1a;
+            --text-secondary: #6b7280;
+            --border-color: #e5e7eb;
+            --accent: #000000;
+            --accent-hover: #333333;
             --success: #10b981;
             --warning: #f59e0b;
-            --error: #f87171;
+            --error: #ef4444;
+            --port-bg: #f3f4f6;
+            --port-text: #374151;
+        }
+
+        /* Dark theme */
+        [data-theme="dark"] {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #121821;
+            --bg-hover: #1a1f2e;
+            --text-primary: #e4e6eb;
+            --text-secondary: #9ca3af;
+            --border-color: #1f2937;
+            --accent: #3b82f6;
+            --accent-hover: #60a5fa;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --error: #ef4444;
+            --port-bg: #1f2937;
+            --port-text: #9ca3af;
         }
 
         body {
             font-family: 'IBM Plex Mono', monospace;
-            background: var(--bg-dark);
-            background-image:
-                radial-gradient(at 20% 20%, rgba(91, 124, 153, 0.05) 0px, transparent 50%),
-                radial-gradient(at 80% 80%, rgba(91, 124, 153, 0.05) 0px, transparent 50%);
+            background: var(--bg-primary);
             min-height: 100vh;
+            padding: 20px;
             color: var(--text-primary);
+            transition: background 0.3s, color 0.3s;
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 10px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 5px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-secondary);
         }
 
         .container {
             max-width: 1200px;
             margin: 0 auto;
-            padding: 20px;
         }
 
-        header {
+        .header {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s;
+        }
+
+        .header-top {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 20px;
         }
 
-        .header-left {
+        .logo-title {
             display: flex;
             align-items: center;
-            gap: 15px;
+            gap: 12px;
         }
 
         .logo {
-            width: 50px;
-            height: 50px;
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
         }
 
-        h1 {
+        .title-text h1 {
             color: var(--text-primary);
             font-size: 24px;
             font-weight: 600;
+            margin: 0;
         }
 
-        .back-link {
-            color: var(--accent-blue);
-            text-decoration: none;
-            padding: 8px 16px;
-            border: 1px solid var(--accent-blue);
-            border-radius: 6px;
+        .title-text .subtitle {
+            color: var(--text-secondary);
+            font-size: 14px;
+            margin-top: 4px;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .theme-toggle {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            padding: 8px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 18px;
             transition: all 0.2s;
         }
 
+        .theme-toggle:hover {
+            background: var(--bg-hover);
+        }
+
+        .logout-btn {
+            color: var(--text-primary);
+            text-decoration: none;
+            padding: 8px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            font-size: 14px;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .logout-btn:hover {
+            background: var(--bg-hover);
+        }
+
+        .nav-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+
+        .nav-tab {
+            color: var(--text-primary);
+            text-decoration: none;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid transparent;
+        }
+
+        .nav-tab:hover {
+            background: var(--bg-hover);
+        }
+
+        .nav-tab.active {
+            background: var(--bg-primary);
+            border-color: var(--border-color);
+        }
+
+        .back-link {
+            color: var(--text-primary);
+            text-decoration: none;
+            padding: 8px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            font-size: 14px;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
         .back-link:hover {
-            background: var(--accent-blue);
-            color: white;
+            background: var(--bg-hover);
         }
 
         .device-header {
-            background: var(--bg-card);
+            background: var(--bg-secondary);
             border: 1px solid var(--border-color);
-            border-radius: 12px;
+            border-radius: 16px;
             padding: 30px;
             margin-bottom: 20px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
         }
 
         .device-name {
             font-size: 28px;
             font-weight: 600;
             margin-bottom: 10px;
-            color: var(--accent-blue-light);
+            color: var(--accent);
         }
 
         .device-hostname {
@@ -132,11 +259,12 @@
         }
 
         .section {
-            background: var(--bg-card);
+            background: var(--bg-secondary);
             border: 1px solid var(--border-color);
-            border-radius: 12px;
+            border-radius: 16px;
             padding: 25px;
             margin-bottom: 20px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
         }
 
         .section-title {
@@ -172,7 +300,7 @@
 
         .address-list li {
             padding: 8px 12px;
-            background: var(--bg-dark);
+            background: var(--bg-primary);
             border: 1px solid var(--border-color);
             border-radius: 6px;
             margin-bottom: 8px;
@@ -186,50 +314,79 @@
         }
 
         .tag {
-            background: rgba(91, 124, 153, 0.2);
-            color: var(--accent-blue-light);
+            background: var(--port-bg);
+            color: var(--port-text);
             padding: 6px 12px;
             border-radius: 6px;
             font-size: 12px;
+            font-weight: 500;
+        }
+
+        .port-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--success);
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            margin-right: 6px;
+            margin-bottom: 4px;
+            font-family: 'Courier New', monospace;
         }
 
         select, input[type="text"] {
             width: 100%;
             padding: 12px;
-            background: var(--bg-dark);
+            background: var(--bg-secondary);
             border: 1px solid var(--border-color);
             border-radius: 8px;
             color: var(--text-primary);
             font-family: 'IBM Plex Mono', monospace;
             font-size: 14px;
+            transition: all 0.2s;
         }
 
         select:focus, input[type="text"]:focus {
             outline: none;
-            border-color: var(--accent-blue);
-            box-shadow: 0 0 0 3px rgba(91, 124, 153, 0.1);
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.05);
+        }
+
+        [data-theme="dark"] select:focus,
+        [data-theme="dark"] input[type="text"]:focus {
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+
+        input[type="text"]::placeholder {
+            color: var(--text-secondary);
         }
 
         .btn {
             padding: 10px 20px;
-            background: var(--accent-blue);
+            background: var(--accent);
             color: white;
             border: none;
             border-radius: 8px;
-            font-size: 13px;
-            font-weight: 600;
+            font-size: 14px;
+            font-weight: 500;
             cursor: pointer;
             transition: all 0.2s;
             font-family: 'IBM Plex Mono', monospace;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
             margin-top: 10px;
         }
 
         .btn:hover {
-            background: var(--accent-blue-light);
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(91, 124, 153, 0.3);
+            background: var(--accent-hover);
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
         }
 
         .btn-danger {
@@ -241,15 +398,15 @@
         }
 
         .linked-device-card {
-            background: var(--bg-dark);
-            border: 1px solid var(--accent-blue);
+            background: var(--bg-primary);
+            border: 1px solid var(--accent);
             border-radius: 8px;
             padding: 15px;
             margin-top: 15px;
         }
 
         .linked-device-card h4 {
-            color: var(--accent-blue-light);
+            color: var(--accent);
             margin-bottom: 10px;
         }
 
@@ -260,7 +417,7 @@
         }
 
         .linked-device-card .device-link {
-            color: var(--accent-blue);
+            color: var(--accent);
             text-decoration: none;
         }
 
@@ -287,14 +444,31 @@
         }
 
         @media (max-width: 768px) {
-            .container {
+            body {
                 padding: 10px;
             }
 
-            header {
+            .header {
+                padding: 15px;
+            }
+
+            .header-top {
                 flex-direction: column;
                 align-items: flex-start;
                 gap: 15px;
+            }
+
+            .logo-title {
+                gap: 10px;
+            }
+
+            .logo {
+                width: 36px;
+                height: 36px;
+            }
+
+            .title-text h1 {
+                font-size: 20px;
             }
 
             .device-header {
@@ -325,15 +499,41 @@
 </head>
 <body>
     <div class="container">
-        <header>
-            <div class="header-left">
-                <a href="/" style="display: flex; align-items: center; text-decoration: none;">
-                    <img src="/static/logo.png" alt="ARPhaus Logo" class="logo" style="cursor: pointer;">
-                </a>
-                <h1>Tailscale Device Details</h1>
+        <div class="header">
+            <div class="header-top">
+                <div class="logo-title">
+                    <a href="/" style="display: flex; align-items: center; text-decoration: none;">
+                        <img src="/static/logo.png" alt="ARPhaus Logo" class="logo">
+                    </a>
+                    <div class="title-text">
+                        <h1>Tailscale Device Details</h1>
+                        <div class="subtitle">Logged in as: {{ username }}</div>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle dark/light mode">
+                        <span id="theme-icon">🌙</span>
+                    </button>
+                    <a href="/logout" class="logout-btn">
+                        <span>↗</span> Logout
+                    </a>
+                </div>
             </div>
-            <a href="/tailscale" class="back-link">← Back to Tailscale Devices</a>
-        </header>
+
+            <div class="nav-tabs">
+                <a href="/" class="nav-tab">
+                    <span>🌐</span> Local Network
+                </a>
+                <a href="/tailscale" class="nav-tab active">
+                    Tailscale
+                </a>
+                <a href="/settings" class="nav-tab">
+                    <span>⚙</span> Settings
+                </a>
+            </div>
+
+            <a href="/tailscale" class="back-link" style="display: inline-flex; margin-top: 10px;">← Back to Tailscale Devices</a>
+        </div>
 
         <div class="device-header">
             <div class="device-name">{{ device.name or 'Unknown' }}</div>
@@ -391,7 +591,7 @@
             {% if device.open_ports %}
                 <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
                     {% for port_info in device.open_ports %}
-                    <span class="tag" style="background: rgba(16, 185, 129, 0.2); color: var(--success);">
+                    <span class="port-badge">
                         {{ port_info.port }}/{{ port_info.service }}
                     </span>
                     {% endfor %}
@@ -461,6 +661,27 @@
     </div>
 
     <script>
+        // Theme toggle functionality
+        function toggleTheme() {
+            const html = document.documentElement;
+            const currentTheme = html.getAttribute('data-theme');
+            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+
+            html.setAttribute('data-theme', newTheme);
+            localStorage.setItem('theme', newTheme);
+
+            // Update icon only
+            document.getElementById('theme-icon').textContent = newTheme === 'dark' ? '☀' : '🌙';
+        }
+
+        // Update icon to match current theme
+        (function() {
+            const currentTheme = document.documentElement.getAttribute('data-theme');
+            if (currentTheme === 'dark') {
+                document.getElementById('theme-icon').textContent = '☀';
+            }
+        })();
+
         const deviceId = '{{ device.id }}';
 
         async function linkDevice(event) {
